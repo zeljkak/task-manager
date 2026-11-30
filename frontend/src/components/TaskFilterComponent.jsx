@@ -91,7 +91,7 @@ export default function TaskFilterComponent({ filters, onFilterChange,
     };
 
     const filterOptionsContent = (
-        <div className="filter-options card">
+        <div className={"filter-options card"}>
             {/* Assignees */}
             <div className={`assigned-to-container ${activeSubMenu === 'assignee' ? 'open' : ''}`}>
                 <button type="button" className="assigned-to-filter"

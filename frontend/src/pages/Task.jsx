@@ -7,6 +7,7 @@ import BackIcon from "../components/icons/BackIcon.jsx";
 import TaskEditComponent from "../components/TaskEditComponent.jsx";
 import TaskViewComponent from "../components/TaskViewComponent.jsx";
 import CreateTaskComponent from "../components/CreateTaskComponent.jsx";
+import UserAvatar from "../components/UserAvatar.jsx";
 
 function Task ({}) {
     const APP_URL = import.meta.env.VITE_APP_URL;
@@ -224,12 +225,17 @@ function Task ({}) {
         <>
             <div className={"task-info-box"}>
                 <p>Followed by:</p>
-                {task?.followers?.map(follower => (
-                    <a href={"#"} target="_blank" rel="noopener noreferrer"
-                    key={follower.id}>
-                        {follower.firstName} {follower.lastName}
-                    </a>
-                ))}
+                <div className="followers-list">
+                    {task?.followers?.map(follower => {
+                        const latestFollower = users.find(u => u.id === follower.id) || follower;
+                        return (
+                            <span className="follower-avatar-item" key={follower.id}
+                                  style={{display: "inline-flex", cursor: isMobile ? "pointer" : "default"}}>
+                                <UserAvatar user={latestFollower} size={iconSize} isMobile={isMobile}/>
+                            </span>
+                        );
+                    })}
+                </div>
             </div>
         </>
     );

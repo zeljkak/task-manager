@@ -26,21 +26,17 @@ BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 logger = logging.getLogger(__name__)
 auth_bp = Blueprint('auth', __name__, url_prefix='/auth')
 
-register_schema = RegisterSchema()
-login_schema = LoginSchema()
-user_schema = UserSchema()
-
 @auth_bp.route('/register', methods=['POST'])
 @swag_from(os.path.join(BASE_DIR, "../../docs/auth/register.yml"))
 @limiter.limit("1 per minute")
 
 def register():
-    data = register_schema.load(request.get_json())
+    data = RegisterSchema().load(request.get_json())
     user = UserService.create_user(data)
 
     return jsonify({
         "message": "User registered successfully",
-        "user": user_schema.dump(user)
+        "user": UserSchema().dump(user)
     }), 201
 
 @auth_bp.route('/request-email-verification', methods=['POST'])
@@ -116,7 +112,7 @@ def change_password(token):
 @limiter.limit("10 per hour")
 
 def login():
-    data = login_schema.load(request.get_json())
+    data = LoginSchema().load(request.get_json())
     access_token, refresh_token = AuthService.login_user(data["email"], data["password"])
 
     response = jsonify({

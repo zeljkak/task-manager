@@ -44,3 +44,25 @@ export const deleteAccount = () => {
     `/users/delete`
   );
 };
+
+export const updateUser = (data) => {
+  return api.post(
+    `/users/update`,
+      data
+  );
+};
+
+export const uploadAvatar = (file) => {
+  const formData = new FormData();
+  formData.append("file", file);
+
+  return api.post(`/users/avatar`, formData);
+};
+
+export const updateAvatarPosition = ({ attachmentId, posX, posY }) => {
+  return api.patch(`/users/avatar`, {
+    attachmentId,
+    posX,
+    posY,
+  });
+};

@@ -15,16 +15,7 @@ responses:
       type: object
       properties:
         priorities:
-          type: array
-          items:
-            type: object
-            properties:
-              id:
-                type: integer
-                example: 1
-              level:
-                type: string
-                example: low
+          $ref: "#/definitions/PriorityResponseSchemaArray"
 
   401:
     description: Unauthorized (missing or invalid session cookie)

@@ -23,14 +23,7 @@ responses:
       type: object
       properties:
         taskStatus:
-          type: object
-          properties:
-            id:
-              type: integer
-              example: 2
-            status:
-              type: string
-              example: To Do
+          $ref: "#/definitions/TaskStatusResponseSchemaItem"
 
   401:
     description: Unauthorized (missing or invalid session cookie)

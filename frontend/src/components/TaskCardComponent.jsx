@@ -5,8 +5,9 @@ import EstimatedHoursIcon from "./icons/EstimatedHoursIcon.jsx";
 import ProjectIcon from "./icons/ProjectIcon.jsx";
 import DueDateIcon from "./icons/DueDateIcon.jsx";
 import UserIcon from "./icons/UserIcon.jsx";
+import UserAvatar from "./UserAvatar.jsx";
 
-function TaskData({ task }) {
+function TaskData({ task, isMobile }) {
     let capitalize = task.priority?.level.charAt(0).toUpperCase() + task.priority?.level.slice(1).toLowerCase();
 
     return (
@@ -16,7 +17,7 @@ function TaskData({ task }) {
                 {task.priority?.level ? capitalize : "No priority"}
             </p>
             <p className={"task-assignee"}>
-                <UserIcon size={18} />
+                <UserAvatar user={task.assignedTo} size={20} isMobile={isMobile} />
                 {task.assignedTo?.firstName}
             </p>
             <p className={"task-due-date"}>
@@ -35,7 +36,7 @@ function TaskData({ task }) {
     );
 }
 
-function TaskCardComponent({ task, index, canEdit }) {
+function TaskCardComponent({ task, index, canEdit, isMobile }) {
     const navigate = useNavigate();
 
     const handleClick = () => {
@@ -56,7 +57,7 @@ function TaskCardComponent({ task, index, canEdit }) {
 
                 <div className="card-body">
                   <h5 className="task-title">{task.title}</h5>
-                  <TaskData task={task} />
+                  <TaskData task={task} isMobile={isMobile} />
                 </div>
             </div>
           )}

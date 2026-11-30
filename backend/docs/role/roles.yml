@@ -16,16 +16,7 @@ responses:
       type: object
       properties:
         roles:
-          type: array
-          items:
-            type: object
-            properties:
-              id:
-                type: integer
-                example: 2
-              roleName:
-                type: string
-                example: user
+          $ref: "#/definitions/RoleResponseSchemaArray"
 
   401:
     description: Unauthorized (missing or invalid session cookie)

@@ -26,6 +26,15 @@ class AttachmentRepository:
             raise ServiceUnavailableError("Database unavailable") from e
 
     @staticmethod
+    def update(attachment):
+        try:
+            db.session.commit()
+            return attachment
+        except Exception as e:
+            db.session.rollback()
+            raise ServiceUnavailableError("Database unavailable") from e
+
+    @staticmethod
     def delete(attachment):
         try:
             db.session.delete(attachment)

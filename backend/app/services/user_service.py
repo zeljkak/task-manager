@@ -6,9 +6,10 @@ from backend.app.services.activity_log_service import ActivityLogService
 from backend.app.services.email_service import EmailService
 from backend.app.services.token_service import TokenService
 from backend.app.services.role_service import RoleService
+from backend.app.utils.file_storage import save_file
 
 from backend.app.exceptions.http_exceptions import (
-    DuplicatesError, NotFoundError, AuthenticationError, BadRequestError
+    DuplicatesError, NotFoundError, BadRequestError
 )
 from marshmallow import ValidationError
 
@@ -21,6 +22,8 @@ class UserService:
         "first_name",
         "last_name"
     ]
+
+    ALLOWED_AVATAR_TYPES = {"image/jpeg", "image/png", "image/webp"}
 
     @staticmethod
     def get_user_by_id(user_id):
@@ -147,6 +150,29 @@ class UserService:
                 setattr(user, key, value)
 
         return UserRepository.update(user)
+
+    @staticmethod
+    def update_profile_photo(user_id, file):
+        from backend.app.services.attachment_service import AttachmentService
+
+        if not file or not file.filename:
+            raise BadRequestError("No file provided")
+
+        if file.mimetype not in UserService.ALLOWED_AVATAR_TYPES:
+            raise BadRequestError("Invalid image format. Allowed: JPEG, PNG, WEBP.")
+
+        user = UserService.get_user_by_id(user_id)
+
+        unique_name, original_name, file_type = save_file(file)
+
+        file_data = {
+            "file_url": unique_name,
+            "file_name": original_name,
+            "file_type": file_type
+        }
+
+        attachment = AttachmentService.create_profile_attachment(user.id, file_data)
+        return user, attachment
 
 
     @staticmethod

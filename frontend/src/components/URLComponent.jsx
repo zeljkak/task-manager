@@ -48,7 +48,7 @@ const getHostname = (url) => {
     }
 };
 
-function URLComponent({ text, placeholder = "Enter description", mobile }) {
+function URLComponent({ text, placeholder = "Enter description" }) {
     const [hoveredLink, setHoveredLink] = useState(null);
 
     useEffect(() => {
@@ -101,7 +101,7 @@ function URLComponent({ text, placeholder = "Enter description", mobile }) {
 
             {hoveredLink && (
                 <div
-                    className={`link-hover-preview${mobile ? " mobile" : ""}`}
+                    className={"link-hover-preview"}
                     style={{
                         position: "absolute",
                         top: `${hoveredLink.top}px`,

@@ -28,25 +28,7 @@ responses:
       type: object
       properties:
         task:
-          type: object
-          properties:
-            id:
-              type: integer
-              example: 1
-            followers:
-              type: array
-              items:
-                type: object
-                properties:
-                  id:
-                    type: integer
-                    example: 1
-                  firstName:
-                    type: string
-                    example: Anna
-                  lastName:
-                    type: string
-                    example: Smith
+          $ref: "#/definitions/TaskFollowersResponseSchemaItem"
   400:
     description: Bad request (state hasn't changed)
   401:

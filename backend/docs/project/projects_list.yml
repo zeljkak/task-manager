@@ -15,22 +15,7 @@ responses:
       type: object
       properties:
         projects:
-          type: array
-          items:
-            type: object
-            properties:
-              id:
-                type: integer
-                example: 2
-              projectName:
-                type: string
-                example: Second project
-              projectDescription:
-                type: string
-                example: This project can be used as a client dashboard. All tasks relating to the specific client are connected to it.
-              archived:
-                type: boolean
-                example: True
+          $ref: "#/definitions/ProjectSummarySchemaArray"
 
   401:
     description: Unauthorized (missing or invalid session cookie)

@@ -23,14 +23,7 @@ responses:
       type: object
       properties:
         role:
-          type: object
-          properties:
-            id:
-              type: integer
-              example: 2
-            roleName:
-              type: string
-              example: user
+          $ref: "#/definitions/RoleResponseSchemaItem"
 
   401:
     description: Unauthorized (missing or invalid session cookie)

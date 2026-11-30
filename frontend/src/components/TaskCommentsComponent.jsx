@@ -423,7 +423,6 @@ function TaskCommentsComponent({ taskId, user, iconSize, onCommentUpdated, delet
                                             <URLComponent
                                                 text={formatLinksWithNewLines(c.comment || "")}
                                                 placeholder=""
-                                                mobile={isMobile}
                                             />
                                         </div>
                                         {renderAttachmentsBlock(c.attachments, canEdit)}

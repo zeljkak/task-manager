@@ -10,12 +10,14 @@ from flask_jwt_extended import (
 from flasgger import swag_from
 import os
 
+from backend.app.schemas.attachment_schema import AttachmentResponseSchema
 from backend.app.schemas.user_schema import UserPasswordChangeSchema
 from backend.app.schemas.summary_schema import UserSummarySchema
 from backend.app.extensions.limiter import limiter
 from backend.app.schemas.auth_schema import EnterEmailSchema
 from backend.app.schemas.user_schema import UserSchema, UserUpdateSchema
 from backend.app.services.user_service import UserService
+from backend.app.services.attachment_service import AttachmentService
 from backend.app.services.token_service import TokenService
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -102,6 +104,44 @@ def update_profile():
     return jsonify({
         "message": "User profile updated successfully",
         "user": UserSchema().dump(user)
+    }), 200
+
+@user_bp.route('/avatar', methods=['POST'])
+@swag_from(os.path.join(BASE_DIR, "../../docs/user/create_avatar.yml"))
+@jwt_required()
+def update_avatar():
+    current_user_id = int(get_jwt_identity())
+    file = request.files.get("file")
+
+    user, attachment = UserService.update_profile_photo(current_user_id, file)
+
+    return jsonify({
+        "message": "Profile photo updated successfully",
+        "user": UserSchema().dump(user)
+    }), 200
+
+@user_bp.route("/avatar", methods=["PATCH"])
+@swag_from(os.path.join(BASE_DIR, "../../docs/user/update_avatar.yml"))
+@jwt_required()
+def update_avatar_position():
+    current_user_id = int(get_jwt_identity())
+    data = request.get_json(silent=True) or {}
+
+    attachment_id = data.get("attachmentId")
+    pos_x = data.get("posX")
+    pos_y = data.get("posY")
+
+    updated_attachment = AttachmentService.update_attachment_position(
+        attachment_id=attachment_id,
+        user_id=current_user_id,
+        pos_x=pos_x,
+        pos_y=pos_y,
+    )
+    user = UserService.get_user_by_id(current_user_id)
+
+    return jsonify({
+        "message": "Avatar position updated successfully",
+        "user": UserSchema().dump(user),
     }), 200
 
 @user_bp.route('/delete', methods=['DELETE'])

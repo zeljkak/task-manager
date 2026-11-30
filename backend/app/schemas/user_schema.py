@@ -3,12 +3,13 @@ from marshmallow import Schema, fields, validates, ValidationError
 from backend.app.models.user_model import User
 from backend.app.schemas.summary_schema import TaskSummarySchema
 import re
+from backend.app.schemas.attachment_schema import AttachmentResponseSchema
 
 class UserSchema(ma.SQLAlchemyAutoSchema):
     class Meta:
         model = User
         load_instance = True
-        exclude = ("password", "updated_at")
+        exclude = ("password", "updated_at", "profile_attachments", "token_version")
 
     first_name = ma.auto_field(data_key="firstName")
     last_name = ma.auto_field(data_key="lastName")
@@ -17,6 +18,14 @@ class UserSchema(ma.SQLAlchemyAutoSchema):
     created_at = ma.auto_field(data_key="createdAt")
     role_id = ma.auto_field(data_key="roleId")
     followed_tasks = fields.Nested(TaskSummarySchema, data_key="followedTasks", many=True)
+    avatar = fields.Method("get_latest_avatar", dump_only=True)
+
+    def get_latest_avatar(self, obj):
+        attachments = getattr(obj, "profile_attachments", None) or []
+        if not attachments:
+            return None
+        latest = max(attachments, key=lambda a: (a.created_at, a.id))
+        return AttachmentResponseSchema(exclude=("created_by", "created_at", "file_type", "file_name",)).dump(latest)
 
 class UserUpdateSchema(Schema):
     first_name = fields.Str(data_key="firstName")

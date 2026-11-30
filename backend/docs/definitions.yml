@@ -1,0 +1,389 @@
+definitions:
+  RoleResponseSchemaItem:
+    type: object
+    properties:
+      id:
+        type: integer
+        example: 2
+      roleName:
+        type: string
+        example: user
+
+  RoleResponseSchemaArray:
+    type: array
+    items:
+      $ref: "#/definitions/RoleResponseSchemaItem"
+
+  TaskStatusResponseSchemaItem:
+    type: object
+    properties:
+      id:
+        type: integer
+        example: 2
+      status:
+        type: string
+        example: To Do
+
+  TaskStatusResponseSchemaArray:
+    type: array
+    items:
+      $ref: "#/definitions/TaskStatusResponseSchemaItem"
+
+  PriorityResponseSchemaItem:
+    type: object
+    properties:
+      id:
+        type: integer
+        example: 1
+      level:
+        type: string
+        example: low
+
+  PriorityResponseSchemaArray:
+    type: array
+    items:
+      $ref: "#/definitions/PriorityResponseSchemaItem"
+
+  AvatarItem:
+    type: object
+    properties:
+      id:
+        type: integer
+        example: 1
+      fileUrl:
+        type: string
+        example: "http://localhost:5000/uploads/profile_photo123.jpeg"
+      posX:
+        type: integer
+        example: 50
+      posY:
+        type: integer
+        example: 50
+
+  AttachmentResponseSchemaItem:
+    type: object
+    properties:
+      id:
+        type: integer
+        example: 1
+      fileUrl:
+        type: string
+        example: "http://localhost:5000/uploads/abc123_design.pdf"
+      fileName:
+        type: string
+        example: "design.pdf"
+      fileType:
+        type: string
+        example: "application/pdf"
+      posX:
+        type: integer
+        example: 50
+      posY:
+        type: integer
+        example: 50
+      createdAt:
+        type: datetime
+        example: "2026-08-28T13:54:55.729333+02:00"
+      createdBy:
+        $ref: "#/definitions/UserSummarySchemaItem"
+
+  AttachmentResponseSchemaArray:
+    type: array
+    items:
+      $ref: "#/definitions/AttachmentResponseSchemaItem"
+
+  UserSummarySchemaItem:
+    type: object
+    properties:
+      id:
+        type: integer
+        example: 1
+      firstName:
+        type: string
+        example: Anna
+      lastName:
+        type: string
+        example: Smith
+      avatar:
+        $ref: "#/definitions/AvatarItem"
+
+  UserSummarySchemaArray:
+    type: array
+    items:
+      $ref: "#/definitions/UserSummarySchemaItem"
+
+  TaskResponseSchemaForAdminItem:
+    type: object
+    properties:
+      id:
+        type: integer
+        example: 3
+      title:
+        type: string
+        example: Finish adding routes
+      isDeleted:
+        type: boolean
+        example: false
+      assignedTo:
+        $ref: "#/definitions/UserSummarySchemaItem"
+
+  ActivityLogResponseSchemaArray:
+    type: array
+    items:
+      type: object
+      properties:
+        id:
+          type: integer
+          example: 1
+        action:
+          type: string
+          example: TASK_UPDATED
+        field:
+          type: string
+          example: description
+        oldValue:
+          type: object
+          example: Test task for update
+        newValue:
+          type: object
+          example: Test task for deletion
+        user:
+          $ref: "#/definitions/UserSummarySchemaItem"
+        task:
+          $ref: "#/definitions/TaskResponseSchemaForAdminItem"
+        createdAt:
+          type: datetime
+          example: "2026-05-28T13:54:55.729333+02:00"
+
+  TaskSummarySchemaItem:
+    type: object
+    properties:
+      id:
+        type: integer
+        example: 1
+      title:
+        type: string
+        example: Implement login endpoint
+      assignedTo:
+        $ref: "#/definitions/UserSummarySchemaItem"
+
+  TaskSummarySchemaArray:
+    type: array
+    items:
+      $ref: "#/definitions/TaskSummarySchemaItem"
+
+  UserSchemaItem:
+    type: object
+    properties:
+      id:
+        type: integer
+        example: 1
+      email:
+        type: string
+        example: test@mail.com
+      emailVerified:
+        type: boolean
+        example: false
+      firstName:
+        type: string
+        example: Anna
+      lastName:
+        type: string
+        example: Smith
+      createdAt:
+        type: datetime
+        example: "2026-05-28T13:54:55.729333+02:00"
+      roleId:
+        type: integer
+        example: 2
+      isDeleted:
+        type: boolean
+        example: false
+      followedTasks:
+        $ref: "#/definitions/TaskSummarySchemaArray"
+      avatar:
+        $ref: "#/definitions/AvatarItem"
+
+  UserSchemaArray:
+    type: array
+    items:
+      $ref: "#/definitions/UserSchemaItem"
+
+  CommentResponseSchemaItem:
+    type: object
+    properties:
+      id:
+        type: integer
+        example: 1
+      comment:
+        type: string
+        example: Finished creating task routes successfully
+      taskId:
+        type: integer
+        example: 3
+      user:
+        $ref: "#/definitions/UserSummarySchemaItem"
+      createdAt:
+        type: datetime
+        example: "2026-05-28T13:54:55.729333+02:00"
+      updatedAt:
+        type: datetime
+        example: "2026-05-29T13:54:55.729333+02:00"
+      attachments:
+        $ref: "#/definitions/AttachmentResponseSchemaArray"
+
+  CommentResponseSchemaArray:
+    type: array
+    items:
+      $ref: "#/definitions/CommentResponseSchemaItem"
+
+  NotificationResponseSchemaItem:
+    type: object
+    properties:
+      id:
+        type: integer
+        example: 1
+      message:
+        type: string
+        example: "New comment on \"Frontend refresh task\": this is a comment"
+      actor:
+        $ref: "#/definitions/UserSummarySchemaItem"
+      task:
+        $ref: "#/definitions/TaskSummarySchemaItem"
+      title:
+        type: string
+        example: "New comment"
+      isRead:
+        type: boolean
+        example: true
+      createdAt:
+        type: string
+        format: date-time
+        example: "2026-11-10T16:09:51.112728+01:00"
+
+  NotificationResponseSchemaArray:
+    type: array
+    items:
+      $ref: "#/definitions/NotificationResponseSchemaItem"
+
+  ProjectResponseSchemaItem:
+    type: object
+    properties:
+      id:
+        type: integer
+        example: 2
+      projectName:
+        type: string
+        example: Second project
+      projectDescription:
+        type: string
+        example: Important - This project can be used as a client dashboard. All tasks relating to the specific client are connected to it.
+      archived:
+        type: boolean
+        example: True
+      createdBy:
+        $ref: "#/definitions/UserSummarySchemaItem"
+      updatedBy:
+        $ref: "#/definitions/UserSummarySchemaItem"
+      createdAt:
+        type: datetime
+        example: "2026-05-28T13:54:55.729333+02:00"
+      updatedAt:
+        type: datetime
+        example: "2026-05-30T13:54:55.729333+02:00"
+      attachments:
+        $ref: "#/definitions/AttachmentResponseSchemaArray"
+
+  ProjectResponseSchemaArray:
+    type: array
+    items:
+      $ref: "#/definitions/ProjectResponseSchemaItem"
+
+  ProjectSummarySchemaItem:
+    type: object
+    properties:
+      id:
+        type: integer
+        example: 2
+      projectName:
+        type: string
+        example: Second project
+      projectDescription:
+        type: string
+        example: This project can be used as a client dashboard. All tasks relating to the specific client are connected to it.
+      archived:
+        type: boolean
+        example: True
+
+  ProjectSummarySchemaArray:
+    type: array
+    items:
+      $ref: "#/definitions/ProjectSummarySchemaItem"
+
+  TaskRelationResponseSchemaItem:
+    type: object
+    properties:
+      id:
+        type: integer
+        example: 1
+      related:
+        $ref: "#/definitions/TaskSummarySchemaArray"
+
+  TaskRelationResponseSchemaArray:
+    type: array
+    items:
+      $ref: "#/definitions/TaskRelationResponseSchemaItem"
+
+  TaskResponseSchemaItem:
+    type: object
+    properties:
+      id:
+        type: integer
+        example: 1
+      title:
+        type: string
+        example: Implement login endpoint
+      description:
+        type: string
+        example: Create JWT authentication and validation.
+      assignedTo:
+        $ref: "#/definitions/UserSummarySchemaItem"
+      statusId:
+        type: integer
+        example: 2
+      priority:
+        $ref: "#/definitions/PriorityResponseSchemaItem"
+      project:
+        $ref: "#/definitions/ProjectSummarySchemaItem"
+      dueDate:
+        type: string
+        format: date
+        example: "2027-05-20"
+      estimatedHours:
+        type: integer
+        example: 6
+      createdAt:
+        type: datetime
+        example: "2026-05-12 11:30:30.97232+02"
+      createdBy:
+        $ref: "#/definitions/UserSummarySchemaItem"
+      followers:
+        $ref: "#/definitions/UserSummarySchemaArray"
+      related:
+        $ref: "#/definitions/TaskSummarySchemaArray"
+      attachments:
+        $ref: "#/definitions/AttachmentResponseSchemaArray"
+
+  TaskResponseSchemaArray:
+    type: array
+    items:
+      $ref: "#/definitions/TaskResponseSchemaItem"
+
+  TaskFollowersResponseSchemaItem:
+    type: object
+    properties:
+      id:
+        type: integer
+        example: 1
+      followers:
+        $ref: "#/definitions/UserSummarySchemaArray"

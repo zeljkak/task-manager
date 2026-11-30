@@ -34,9 +34,8 @@ function TaskViewComponent({ task, renderMobileBackButton, iconSize, user,
             <div className={"display-task-data"}>
                 <div className={"display-element"}>
                     <div className={"description-text"}>
-                        <URLComponent
+                        <URLComponent placeholder="No description provided."
                             text={formatLinksWithNewLines(task.description)}
-                            placeholder="No description provided."
                         />
                     </div>
                 </div>

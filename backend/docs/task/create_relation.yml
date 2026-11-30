@@ -41,36 +41,7 @@ responses:
           type: string
           example: Relation created successfully
         task:
-          type: array
-          items:
-            type: object
-            properties:
-              id:
-                type: integer
-                example: 1
-              related:
-                type: array
-                items:
-                  type: object
-                  properties:
-                    id:
-                      type: integer
-                      example: 3
-                    title:
-                      type: string
-                      example: Finish adding routes
-                    assignedTo:
-                      type: object
-                      properties:
-                        id:
-                          type: integer
-                          example: 1
-                        firstName:
-                          type: string
-                          example: Anna
-                        lastName:
-                          type: string
-                          example: Smith
+          $ref: "#/definitions/TaskRelationResponseSchemaItem"
   400:
     description: Bad request (relation already exists)
   401:

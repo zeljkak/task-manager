@@ -1,3 +1,7 @@
+import os
+import copy
+import logging
+import yaml
 from flask import Flask
 from flasgger import Swagger
 from flask_cors import CORS
@@ -37,14 +41,25 @@ swagger_template = {
     }
 }
 
-swagger = Swagger(template=swagger_template)
+def _load_swagger_definitions(definitions_path: str) -> dict:
+    if not os.path.exists(definitions_path):
+        logging.warning("Swagger definitions file not found at %s", definitions_path)
+        return {}
+
+    try:
+        with open(definitions_path, "r", encoding="utf-8") as f:
+            data = yaml.safe_load(f) or {}
+        definitions = data.get("definitions", {})
+        return definitions if isinstance(definitions, dict) else {}
+    except yaml.YAMLError as exc:
+        logging.warning(
+            "Failed to parse Swagger definitions from %s: %s", definitions_path, exc
+        )
+        return {}
 
 def create_app():
     app = Flask(__name__)
     configure_logging(app)
-
-    from flask import send_from_directory, current_app
-    import os
 
     # enable React and Flask communication
     CORS(app, supports_credentials=True, origins=Config.FRONTEND_URL)
@@ -52,15 +67,21 @@ def create_app():
     # load everything from config.py
     app.config.from_object(Config)
 
+    project_root = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
+
+    app_swagger_template = copy.deepcopy(swagger_template)
+    definitions_path = os.path.join(project_root, "backend", "docs", "definitions.yml")
+    app_swagger_template["definitions"] = _load_swagger_definitions(definitions_path)
+
     # initialize Swagger
-    swagger.init_app(app)
+    Swagger(template=app_swagger_template).init_app(app)
+
+    # initialize other dependencies
     jwt.init_app(app)
     configure_jwt(jwt)
     db.init_app(app)
     ma.init_app(app)
     limiter.init_app(app)
-    # migrations/ lives at the repository root (sibling of backend/)
-    project_root = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
     migrate.init_app(app, db, directory=os.path.join(project_root, "migrations"))
     mail.init_app(app)
 

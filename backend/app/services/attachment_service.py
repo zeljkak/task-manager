@@ -1,7 +1,7 @@
 from backend.app import constants
 from backend.app.utils.file_storage import delete_file
 
-from backend.app.exceptions.http_exceptions import ForbiddenError, NotFoundError, ServiceUnavailableError
+from backend.app.exceptions.http_exceptions import ForbiddenError, NotFoundError, ServiceUnavailableError, BadRequestError
 from backend.app.models.attachment_model import Attachment
 from backend.app.services.task_service import TaskService
 from backend.app.services.project_service import ProjectService
@@ -80,6 +80,45 @@ class AttachmentService:
         )
 
         return AttachmentRepository.create(attachment)
+
+    @staticmethod
+    def create_profile_attachment(user_id, file_data, pos_x=50, pos_y=50):
+        user = UserService.get_user_by_id(user_id)
+
+        attachment = Attachment(
+            file_url=file_data["file_url"],
+            file_name=file_data["file_name"],
+            file_type=file_data["file_type"],
+            pos_x=max(0, min(100, int(pos_x))),
+            pos_y=max(0, min(100, int(pos_y))),
+            user_id=user.id,
+            created_by_id=user.id
+        )
+
+        return AttachmentRepository.create(attachment)
+
+    @staticmethod
+    def update_attachment_position(attachment_id, user_id, pos_x=None, pos_y=None):
+        if attachment_id is None:
+            raise BadRequestError("attachmentId is required")
+        if pos_x is None and pos_y is None:
+            raise BadRequestError("At least one of posX or posY is required")
+
+        attachment = AttachmentService.get_attachment_by_id(attachment_id)
+        user = UserService.get_user_by_id(user_id)
+
+        if user.id != attachment.created_by_id:
+            raise ForbiddenError("Cannot update attachment")
+
+        try:
+            if pos_x is not None:
+                attachment.pos_x = max(0, min(100, int(pos_x)))
+            if pos_y is not None:
+                attachment.pos_y = max(0, min(100, int(pos_y)))
+        except (TypeError, ValueError) as exc:
+            raise BadRequestError("posX and posY must be valid integers between 0 and 100") from exc
+
+        return AttachmentRepository.update(attachment)
 
     @staticmethod
     def delete_attachment(attachment_id, user_id):

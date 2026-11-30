@@ -272,7 +272,7 @@ export default function Home() {
 
                       return (
                         <TaskCardComponent key={task.id} task={task}
-                          index={index} canEdit={canEdit}
+                          index={index} canEdit={canEdit} isMobile={isMobile}
                         />
                       );
                     })}

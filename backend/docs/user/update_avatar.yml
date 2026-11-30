@@ -1,0 +1,63 @@
+tags:
+  - User
+
+description: >
+  Update the horizontal and/or vertical display position of the current user's profile photo attachment.
+  Requires an active session cookie and a valid X-CSRF-TOKEN header.
+
+consumes:
+  - application/json
+
+security:
+  - cookieAuth: []
+
+parameters:
+  - name: X-CSRF-TOKEN
+    in: header
+    required: true
+    type: string
+    description: CSRF token read from the csrf_access_token cookie.
+  - name: body
+    in: body
+    required: true
+    schema:
+      type: object
+      required:
+        - attachmentId
+      properties:
+        attachmentId:
+          type: integer
+          example: 103
+          description: ID of the avatar attachment to update
+        posX:
+          type: integer
+          example: 50
+          description: Horizontal position percentage (0 to 100)
+        posY:
+          type: integer
+          example: 50
+          description: Vertical position percentage (0 to 100)
+
+responses:
+  200:
+    description: Avatar position updated successfully
+    schema:
+      type: object
+      properties:
+        message:
+          type: string
+          example: Avatar position updated successfully
+        user:
+          $ref: "#/definitions/UserSchemaItem"
+  400:
+    description: Bad request (missing required fields or invalid position values)
+  401:
+    description: Unauthorized (missing or invalid session cookie or CSRF token)
+  403:
+    description: Forbidden (unallowed action)
+  404:
+    description: Related resource not found
+  500:
+    description: Internal server error
+  503:
+    description: Service unavailable (database down)

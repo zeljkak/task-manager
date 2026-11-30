@@ -133,8 +133,9 @@ svg {
   justify-self: auto;
 }
 
-.task-data > p > svg {
-  margin: 0;
+.task-data > p > svg,
+.task-data > p > img {
+  margin: 0 6px 3px 0;
 }
 
 .loading-spinner-container {
@@ -183,12 +184,93 @@ svg {
   background-color: var(--surface);
 }
 
-#profile-info, #settings-div, #inbox-page {
+#profile, #settings-div, #inbox-page {
   padding: 15px;
+  width: 100%;
+  max-width: 1200px;
+  align-self: center;
+}
+
+#profile > .message {
+  justify-self: start !important;
+  padding-bottom: 10px;
+}
+
+#profile > .message:focus {
+  outline: none;
+}
+
+#profile > .error-message,
+#profile > .error-message > .error {
+  display: block;
+  justify-self: start !important;
+  height: min-content;
+  padding-bottom: 10px;
+}
+
+#profile > .error-message:focus {
+  outline: none;
+}
+
+.profile-info {
+  display: flex;
+  flex-direction: row;
+  width: 100%;
+  gap: 10px;
 }
 
 .user-data {
-  padding: 0 15px 15px 0;
+  flex: 1 1 20%;
+  min-width: 0;
+}
+
+.user-avatar {
+  flex: 0 0 80%;
+  max-width: 80%;
+  box-sizing: border-box;
+}
+
+.user-avatar {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+}
+
+.user-avatar > #avatar-buttons {
+  flex-shrink: 0;
+  margin-top: 0;
+}
+
+.user-avatar > img {
+  width: 200px;
+  height: 200px;
+  object-fit: cover;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+/* used in UserAvatar component */
+.user-avatar-img {
+  border-radius: 50%;
+  object-fit: cover;
+  flex-shrink: 0;
+}
+
+/* used in UserAvatar component */
+.user-avatar-initials {
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.user-data > input {
+  margin-top: 2px !important;
+  margin-bottom: 25px !important;
+}
+
+.avatar-hint {
+  font-size: 0.85rem;
+  opacity: 0.75;
 }
 
 #settings-div > button {
@@ -215,16 +297,23 @@ svg {
   padding: 5px 6px 1px 6px;
 }
 
+#activity-logs-title > h5,
+#activity-logs-title > p {
+  display: inline-block;
+}
 
+#activity-logs-title > p {
+  padding-left: 5px;
+  margin: 0 0 0 10px;
+}
 
-.col-row       { width: 60px; }
 .col-task      { width: 60px; }
-.col-user      { width: 140px; }
-.col-action    { width: 140px; }
-.col-field     { width: 130px; }
-.col-old-value { width: 230px; }
-.col-new-value { width: 230px; }
-.col-time      { width: 110px; }
+.col-user      { width: 150px; }
+.col-action    { width: 150px; }
+.col-field     { width: 140px; }
+.col-old-value { width: 240px; }
+.col-new-value { width: 240px; }
+.col-time      { width: 120px; }
 
 table {
   color: var(--text-h);
@@ -253,6 +342,8 @@ table {
 .shrink {
   max-width: 200px;
   min-width: 195px;
+  word-wrap: break-word;
+  overflow-wrap: break-word;
 }
 
 table {
@@ -273,6 +364,20 @@ tr:nth-child(even) {
 
 thead {
   background-color: var(--bs-secondary-bg);
+}
+
+.table-horizontal-proxy {
+  position: fixed;
+  bottom: 0;
+  z-index: 6;
+  overflow-x: auto;
+  overflow-y: hidden;
+  background-color: var(--surface);
+  border-top: 1px solid var(--border-subtle);
+}
+
+.table-horizontal-proxy.hidden {
+  display: none;
 }
 
 .password-change-inline-div,
@@ -579,6 +684,8 @@ thead {
   display: flex;
   flex-direction: row;
   width: 100%;
+  max-width: 1200px;
+  align-self: center;
 }
 
 .task-edit, .task-display,
@@ -718,6 +825,10 @@ thead {
   opacity: 1;
 }
 
+.followers-list > a {
+  opacity: 1 !important;
+}
+
 .delete-task-button {
   color: var(--negative);
 }
@@ -773,10 +884,14 @@ thead {
   margin-top: 15px;
 }
 
-.confirmation-actions > button {
+.confirmation-actions > button, #add-avatar, #remove-avatar {
   width: 30%;
   border-radius: 20px;
   margin: 10px;
+}
+
+#add-avatar, #remove-avatar {
+  min-width: max-content;
 }
 
 .form-title, .display-title {
@@ -790,7 +905,8 @@ thead {
   justify-self: center;
 }
 
-.task-edit > form > .form-title {
+.task-edit > form > .form-title,
+.project-edit > form > .form-title {
   background-color: var(--surface);
 }
 
@@ -894,6 +1010,10 @@ thead {
   word-break: break-all;
   white-space: pre-wrap;
   cursor: text;
+  background-color: var(--card-bg);
+  border: 1px solid var(--border-subtle);
+  border-radius: 5px;
+  padding: 2px 5px;
 }
 
 .comment-text {
@@ -939,6 +1059,19 @@ thead {
   overflow: hidden;
   text-overflow: ellipsis;
   margin-bottom: 10px;
+}
+
+.link-hover-url > svg {
+  margin: 5px 0 8.5px 5px;
+}
+
+.task-hover-assignee {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  white-space: normal;
+  overflow: visible;
+  text-overflow: clip;
 }
 
 .link-hover-hint {
@@ -1015,11 +1148,18 @@ label[for="new-task-no-due-date"] {
 .password-change-inline-div > input,
 .table-select,
 .activity-logs-inline-div > select,
-#relation-input {
+#relation-input,
+#first-name-input,
+#last-name-input {
   background-color: var(--card-bg);
   border: 1px solid var(--border-subtle);
   border-radius: 5px !important;
   padding: 2px 5px;
+}
+
+#first-name-input,
+#last-name-input {
+  margin-bottom: 5px;
 }
 
 #relation-input {
@@ -1508,6 +1648,7 @@ hr {
   font-size: 1.05rem;
   color: var(--text-h);
 }
+
 .user-data > p {
   color: var(--text-h);
 }
@@ -1521,7 +1662,7 @@ hr {
 }
 
 .inbox-item-message {
-  margin: 8px 0;
+  margin: 8px 0 0 0;
   color: var(--text);
   line-height: 1.4;
 }
@@ -1532,9 +1673,13 @@ hr {
   gap: 6px;
   font-size: 0.85rem;
   color: var(--text);
-  flex: 0 0 20%;
+  flex: 0 0 fit-content;
   max-width: 20%;
   align-self: center;
+}
+
+.inbox-item-meta > span {
+  width: max-content;
 }
 
 .emphasized-text {
@@ -1803,6 +1948,10 @@ hr {
   .fixed-status {
     top: 51px;
   }
+
+  .table-horizontal-proxy {
+    bottom: 50px;
+  }
 }
 
 @media (max-width: 500px) {
@@ -1830,6 +1979,10 @@ hr {
     box-shadow: 0 10px 25px rgba(0, 0, 0, 0.5);
   }
 
+  .confirmation-div {
+    max-height: max-content;
+  }
+
   #password-change-form {
     width: 100%;
   }
@@ -1848,6 +2001,7 @@ hr {
   .inbox-item {
     flex-direction: column;
     align-items: stretch;
+    gap: 10px;
   }
 
   .inbox-item > .inbox-item-body {
@@ -1895,6 +2049,10 @@ hr {
     display: grid;
     width: 100%;
     grid-template-columns: repeat(2, 1fr);
+  }
+
+  .profile-info {
+    flex-direction: column;
   }
 }
 
@@ -1946,5 +2104,13 @@ hr {
   #activity-logs-div > .table-div > table {
     width: 100%;
     min-width: 800px;
+  }
+
+  .user-data, .user-avatar {
+    flex: 1 1 0;
+  }
+
+  .user-avatar {
+    max-width: 100%;
   }
 }
