@@ -489,6 +489,43 @@ describe("axios client and interceptors", () => {
   });
 
   describe("response interceptor - CSRF and token_revoked errors", () => {
+    it("rehydrates a newer access CSRF token and retries once on CSRF error", async () => {
+      let currentAccessToken = "stale-csrf-token";
+      mockGetCsrfAccess.mockImplementation(() => currentAccessToken);
+      mockRehydrateCsrfFromStorage.mockImplementation(() => {
+        currentAccessToken = "fresh-csrf-token";
+        return { access: "fresh-csrf-token", refresh: "refresh-csrf-456" };
+      });
+
+      let postAttempts = 0;
+      mockAdapter.mockImplementation(async (config) => {
+        if (config.url === "/tasks") {
+          postAttempts += 1;
+          if (postAttempts === 1) {
+            throw createHttpError("csrf_invalid", 401, { error: "csrf_invalid" }, config);
+          }
+          return {
+            data: { retriedWithFreshCsrf: true, sentToken: config.headers["X-CSRF-TOKEN"] },
+            status: 200,
+            statusText: "OK",
+            headers: {},
+            config,
+          };
+        }
+        return { data: {}, status: 200, statusText: "OK", headers: {}, config };
+      });
+
+      const { default: api } = await loadApiModule();
+      const res = await api.post("/tasks", { title: "Retry CSRF" });
+
+      expect(postAttempts).toBe(2);
+      expect(res.data).toEqual({
+        retriedWithFreshCsrf: true,
+        sentToken: "fresh-csrf-token",
+      });
+      expect(mockClearCsrfTokens).not.toHaveBeenCalled();
+    });
+
     it.each(["csrf_missing", "csrf_invalid", "token_revoked"])(
       "soft logs out immediately on error code %s",
       async (errorCode) => {
@@ -614,9 +651,9 @@ describe("axios client and interceptors", () => {
     });
 
     it("returns false when refresh lock stays active past timeout", async () => {
-      vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+      vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
       const start = 1_700_000_000_000;
-      vi.spyOn(Date, "now").mockReturnValue(start);
+      vi.setSystemTime(start);
       storageStore["refresh_lock"] = String(start);
 
       const { acquireRefreshLock } = await loadApiModule();
@@ -679,9 +716,9 @@ describe("axios client and interceptors", () => {
     });
 
     it("shares refresh when another tab holds the refresh lock", async () => {
-      vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+      vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
       const start = 1_700_000_000_000;
-      vi.spyOn(Date, "now").mockReturnValue(start);
+      vi.setSystemTime(start);
       storageStore["refresh_lock"] = String(start);
 
       let refreshHits = 0;
@@ -704,9 +741,9 @@ describe("axios client and interceptors", () => {
     });
 
     it("retries original request after waiting when another tab holds lock on 401", async () => {
-      vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+      vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
       const start = 1_700_000_000_000;
-      vi.spyOn(Date, "now").mockReturnValue(start);
+      vi.setSystemTime(start);
       storageStore["refresh_lock"] = String(start);
 
       let refreshHits = 0;
