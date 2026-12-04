@@ -4,6 +4,7 @@ import {useAuth} from "../context/useAuth.js";
 import {getProject} from "../services/projectService.js";
 import BackIcon from "../components/icons/BackIcon.jsx";
 import ProjectEditComponent from "../components/ProjectEditComponent.jsx";
+import UserAvatarComponent from "../components/UserAvatarComponent.jsx";
 
 function Project ({}) {
     const { projectId } = useParams();
@@ -13,7 +14,6 @@ function Project ({}) {
     const navigate = useNavigate();
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState(null);
-    const [errorMessage, setErrorMessage] = useState("");
 
     const [project, setProject] = useState(null);
     const iconSize = isMobile ? 30 : 24;
@@ -46,7 +46,6 @@ function Project ({}) {
 
     if (loading) return <div className="spinner"><p className={"loading"}>Loading project details...</p></div>;
     if (error) return <div className="error-message"><p className={"error"}>{error}</p></div>;
-    if (!project) return <div>Project not found.</div>;
 
     const canEdit = Boolean(user && user.roleId === 1);
 
@@ -54,9 +53,10 @@ function Project ({}) {
         <>
             <div className={"project-info-box"}>
                 <p>Created by:</p>
-                <a href={"#"} target="_blank" rel="noopener noreferrer">
-                    {project?.createdBy?.firstName} {project?.createdBy?.lastName}
-                </a>
+                <span className="avatar-item-span" key={project?.createdBy?.id}
+                      style={{display: "inline-flex", cursor: isMobile ? "pointer" : "default"}}>
+                    <UserAvatarComponent user={project?.createdBy} size={iconSize} isMobile={isMobile}/>
+                </span>
             </div>
         </>
     );

@@ -13,9 +13,6 @@ let globalSocket = null;
 let globalConnecting = false;
 
 // maintains an authenticated Socket.IO connection and live inbox state
-// refreshes the JWT session before (re)connecting so idle tabs do not
-// hammer the server with expired access cookies or race token rotation
-
 export default function useNotificationsWebSocket({ enabled = true } = {}) {
   const { user } = useAuth();
   const disposedRef = useRef(false);
@@ -102,11 +99,23 @@ export default function useNotificationsWebSocket({ enabled = true } = {}) {
       const attempt = retryAttemptsRef.current;
       const waitMs = Math.min(1000 * 2 ** attempt, 15000);
       retryTimerRef.current = setTimeout(() => {
-        safeConnect(reason);
+        safeConnect(reason, { forceRefresh: reason === "connect_error" });
       }, waitMs);
     };
 
-    const safeConnect = async (reason) => {
+    // attaches the fresh CSRF access token to socket handshake headers
+    const attachCsrfHeader = () => {
+      rehydrateCsrfFromStorage();
+      const csrfToken = getCsrfAccess();
+      if (csrfToken) {
+        socket.io.opts.extraHeaders = {
+          ...(socket.io.opts.extraHeaders || {}),
+          "X-CSRF-TOKEN": csrfToken,
+        };
+      }
+    };
+
+    const safeConnect = async (_reason, { forceRefresh = false } = {}) => {
       if (disposedRef.current || globalConnecting) return;
       if (socket.connected) {
         setConnected(true);
@@ -115,18 +124,12 @@ export default function useNotificationsWebSocket({ enabled = true } = {}) {
 
       globalConnecting = true;
       try {
-        // proactively refresh the session via Axios before opening the socket connection
-        await refreshSession();
-        rehydrateCsrfFromStorage();
-
-        // attach the fresh CSRF access token to socket handshake headers
-        const csrfToken = getCsrfAccess();
-        if (csrfToken) {
-          socket.io.opts.extraHeaders = {
-            ...(socket.io.opts.extraHeaders || {}),
-            "X-CSRF-TOKEN": csrfToken,
-          };
+        // only refresh the session when explicitly needed (e.g. after a connect error),
+        // avoiding unnecessary refresh token rotations on normal mount/visibility wakeups
+        if (forceRefresh) {
+          await refreshSession();
         }
+        attachCsrfHeader();
 
         if (disposedRef.current) return;
         socket.connect();
@@ -194,12 +197,12 @@ export default function useNotificationsWebSocket({ enabled = true } = {}) {
       clearRetryTimer();
 
       if (!socket.connected && !globalConnecting) {
-        safeConnect("visibility");
+        safeConnect("visibility", { forceRefresh: false });
       }
     };
 
     document.addEventListener("visibilitychange", handleVisibility);
-    safeConnect("mount");
+    safeConnect("mount", { forceRefresh: false });
 
     return () => {
       disposedRef.current = true;

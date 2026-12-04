@@ -71,7 +71,7 @@ function CreateProjectComponent({ onClose, onCreated, isMobile }) {
                 );
             }
 
-            onCreated();
+            onCreated(createdProject);
             onClose();
         } catch (error) {
             console.log(error);

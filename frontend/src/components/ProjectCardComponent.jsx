@@ -1,16 +1,26 @@
 import { Draggable } from "@hello-pangea/dnd";
 import { useNavigate } from "react-router-dom";
+import URLComponent, { formatLinksWithNewLines } from "./URLComponent.jsx";
+import UserAvatarComponent from "./UserAvatarComponent.jsx";
 
-function ProjectData({ project }) {
+function ProjectData({ project, canEdit, isMobile, size }) {
+    const formattedDescription = project.projectDescription
+        ? formatLinksWithNewLines(project.projectDescription)
+        : "";
+
     return (
         <div className={"project-data"}>
             <p className={"project-description"}>Description:</p>
-            <p>{project.projectDescription || "No description provided"}</p><br />
+            <div className={canEdit ? "project-description-editable" : "project-description-readonly"}>
+                <URLComponent text={formattedDescription} placeholder="No description provided" />
+            </div>
+            <br />
             <p className={"project-created-at"}>Date Created:</p>
-            <p>{new Date(project.createdAt).toLocaleDateString("en-GB").replaceAll("/", ".").concat(".")}</p><br />
-            <p className={"project-created-by"}>Created By:</p>
-            <p><a href="#" onClick={(e) => e.stopPropagation()}>{project.createdBy.firstName} {project.createdBy.lastName}</a></p>
-            {project.attachments?.length > 0 ? <><br/><p className={"project-attachments"}>Attachments:</p></> : ""}
+            <p>{new Date(project?.createdAt).toLocaleDateString("en-GB").replaceAll("/", ".").concat(".")}</p><br />
+            <p className={"project-created-by"} style={{display: "inline-flex", paddingRight: "10px"}}>Created By:</p>
+            <UserAvatarComponent style={{display: "inline-flex", cursor: isMobile ? "pointer" : "default"}} key={project?.createdBy.id}
+                 user={project?.createdBy} size={size} isMobile={isMobile}/><br />
+            {project?.attachments?.length > 0 ? <><br/><p className={"project-attachments"}>Attachments:</p></> : ""}
             {project.attachments.map(attachment => (
                 <a href={attachment.fileUrl} key={attachment.id}
                 target="_blank" rel="noopener noreferrer" className="file-name project-attachment"
@@ -22,17 +32,14 @@ function ProjectData({ project }) {
     );
 }
 
-function ProjectCardComponent({ project, index = 0, canEdit, isMobile, iconSize, user, syncUpdates }) {
+function ProjectCardComponent({ project, index = 0, canEdit, isMobile, isHighlighted, size }) {
     const isDragDisabled = !canEdit || isMobile;
     const navigate = useNavigate();
     const handleClick = (e) => {
-        // Prevent card navigation if clicking inner interactive elements
-        if (e.target.tagName === "A" || e.target.tagName === "BUTTON") return;
+        // prevent card navigation if clicking inner interactive elements
+        if (e.target.closest("a") || e.target.closest("button")) return;
 
-        // Check if the current user is an admin
-        const isAdmin = user?.roleId === 1;
-
-        if (isAdmin) {
+        if (canEdit) {
             navigate(`/projects/${project.id}`);
         }
     };
@@ -49,9 +56,9 @@ function ProjectCardComponent({ project, index = 0, canEdit, isMobile, iconSize,
             style={{ userSelect: "none", marginBottom: "8px",
               ...provided.draggableProps.style }}>
 
-              <div className="card-body">
+              <div className={`card-body ${isHighlighted ? "highlight" : ""}`}>
                 <h5 className="project-title">{project.projectName}</h5><br />
-                <ProjectData project={project} />
+                <ProjectData project={project} canEdit={canEdit} isMobile={isMobile} size={size} />
               </div>
             </div>
           )}

@@ -4,7 +4,7 @@ import SidebarComponent from "../components/SidebarComponent.jsx";
 import {getUsers} from "../services/userService.js";
 import {getTaskStatuses} from "../services/taskStatusService.js";
 import {getPriorities} from "../services/priorityService.js";
-import {getProjects} from "../services/projectService.js";
+import {getProjectsList} from "../services/projectService.js";
 
 const checkIsMobile = () => window.innerWidth <= 500 || window.innerHeight <= 400;
 const checkIsDraggable = () => window.innerWidth <= 700;
@@ -93,13 +93,13 @@ export default function Layout() {
                 getUsers(),
                 getTaskStatuses(),
                 getPriorities(),
-                getProjects()
+                getProjectsList()
             ]);
 
             setUsers(usersRes.data.users || []);
             setStatuses(statusesRes.data.taskStatuses || []);
             setPriorities(prioritiesRes.data.priorities || []);
-            setProjects(projectsRes.projects || []);
+            setProjects(projectsRes.data.projects || []);
         } catch (err) {
             console.error("Failed to refresh shared options:", err);
         } finally {

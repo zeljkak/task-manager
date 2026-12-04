@@ -1,7 +1,7 @@
 import ArchivedProjectIcon from "./icons/ArchivedProjectIcon.jsx";
 import { Droppable } from "@hello-pangea/dnd";
 
-function ProjectStatusComponent({ status, length, children, size }) {
+function ProjectStatusComponent({ status, length, children, size, hasMore = false }) {
     return (
         <div className={"project-status"} id={status}>
             <div className={"fixed-status"}>
@@ -9,7 +9,7 @@ function ProjectStatusComponent({ status, length, children, size }) {
                     <ArchivedProjectIcon status={status} size={size} />
                     {status.charAt(0).toUpperCase() + status.slice(1)}
                 </h4>
-                <p>{length}</p>
+                <p>{length}{hasMore ? "+" : ""}</p>
             </div>
             <Droppable droppableId={status}>
                 {(provided, snapshot) => (

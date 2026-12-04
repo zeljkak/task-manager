@@ -1,10 +1,10 @@
 import { useEffect, useState, useRef, useCallback, useMemo } from "react";
-import { useNavigate, useOutletContext, useSearchParams } from "react-router-dom";
+import { useOutletContext, useSearchParams } from "react-router-dom";
 import { DragDropContext } from "@hello-pangea/dnd";
 import TaskCardComponent from "../components/TaskCardComponent.jsx";
 import TaskStatusComponent from "../components/TaskStatusComponent.jsx";
 import TaskFilterComponent from "../components/TaskFilterComponent.jsx";
-import {getDeletedTasks, getTasks, updateTask} from "../services/taskService.js";
+import { getDeletedTasks, getTasks, updateTask } from "../services/taskService.js";
 import { useAuth } from "../context/useAuth.js";
 
 const DEFAULT_FILTERS = {
@@ -25,9 +25,68 @@ const DEFAULT_FILTERS = {
 };
 
 const INT_KEYS = ["statusId", "priorityId", "projectId", "followedById"];
+const PER_PAGE = 75;
+const HOME_MAX_PAGE_KEY = "home_fetched_max_page";
+
+const parseFiltersFromSearchParams = (searchParams) => {
+  const current = { ...DEFAULT_FILTERS };
+
+  for (const key of Object.keys(DEFAULT_FILTERS)) {
+    if (!searchParams.has(key)) continue;
+
+    const rawVal = searchParams.get(key);
+
+    if (INT_KEYS.includes(key) && rawVal !== "" && !isNaN(rawVal)) {
+      current[key] = parseInt(rawVal, 10);
+    } else if (key === "assignedToId" && rawVal !== "me" && rawVal !== "all" && !isNaN(rawVal)) {
+      current[key] = parseInt(rawVal, 10);
+    } else if (rawVal === "true" || rawVal === "false") {
+      current[key] = rawVal === "true";
+    } else {
+      current[key] = rawVal;
+    }
+  }
+  return current;
+};
+
+const readSavedMaxPage = (filterKey) => {
+  try {
+    const raw = sessionStorage.getItem(HOME_MAX_PAGE_KEY);
+    if (!raw) return 1;
+
+    const parsed = JSON.parse(raw);
+    if (!parsed || parsed.filterKey !== filterKey) return 1;
+
+    const maxPage = parseInt(parsed.maxPage, 10);
+    return Number.isFinite(maxPage) && maxPage > 1 ? maxPage : 1;
+  } catch (err) {
+    console.warn("Failed to read saved task page count:", err);
+    return 1;
+  }
+};
+
+const writeSavedMaxPage = (filterKey, maxPage) => {
+  try {
+    const existing = readSavedMaxPage(filterKey);
+    const nextMaxPage = Math.max(existing, maxPage);
+    sessionStorage.setItem(
+      HOME_MAX_PAGE_KEY,
+      JSON.stringify({ filterKey, maxPage: nextMaxPage })
+    );
+  } catch (err) {
+    console.warn("Failed to save task page count:", err);
+  }
+};
+
+const clearSavedMaxPage = () => {
+  try {
+    sessionStorage.removeItem(HOME_MAX_PAGE_KEY);
+  } catch (err) {
+    console.warn("Failed to clear saved task page count:", err);
+  }
+};
 
 export default function Home() {
-  const navigate = useNavigate();
   const { user } = useAuth();
   const [searchParams, setSearchParams] = useSearchParams();
 
@@ -43,7 +102,11 @@ export default function Home() {
   const hasMoreRef = useRef(false);
   const fetchingRef = useRef(false);
 
-  const {resetMyTasksKey, isMobile, users = [], statuses = [], priorities = [], projects = []} = useOutletContext();
+  const [highlightedTaskId, setHighlightedTaskId] = useState(null);
+  const highlightTimeoutRef = useRef(null);
+  const scrollTargetTaskIdRef = useRef(null);
+
+  const { resetMyTasksKey, isMobile, users = [], statuses = [], priorities = [], projects = [] } = useOutletContext();
   const iconSize = isMobile ? 34 : 24;
 
   const prevResetKeyRef = useRef(resetMyTasksKey);
@@ -56,26 +119,39 @@ export default function Home() {
     hasMoreRef.current = hasMore;
   }, [hasMore]);
 
-  const filters = useMemo(() => {
-    const current = {...DEFAULT_FILTERS};
-
-    for (const key of Object.keys(DEFAULT_FILTERS)) {
-      if (!searchParams.has(key)) continue;
-
-      const rawVal = searchParams.get(key);
-
-      if (INT_KEYS.includes(key) && rawVal !== "" && !isNaN(rawVal)) {
-        current[key] = parseInt(rawVal, 10);
-      } else if (key === "assignedToId" && rawVal !== "me" && rawVal !== "all" && !isNaN(rawVal)) {
-        current[key] = parseInt(rawVal, 10);
-      } else if (rawVal === "true" || rawVal === "false") {
-        current[key] = rawVal === "true";
-      } else {
-        current[key] = rawVal;
+  useEffect(() => {
+    return () => {
+      if (highlightTimeoutRef.current) {
+        clearTimeout(highlightTimeoutRef.current);
       }
+    };
+  }, []);
+
+  useEffect(() => {
+    const targetId = scrollTargetTaskIdRef.current;
+    if (!targetId || initialLoading) return;
+
+    const element =
+      document.getElementById(`task-card-${targetId}`);
+
+    if (element) {
+      scrollTargetTaskIdRef.current = null;
+      requestAnimationFrame(() => {
+        element.scrollIntoView({
+          behavior: "smooth",
+          block: "center",
+          inline: "center"
+        });
+      });
     }
-    return current;
-  }, [searchParams]);
+  }, [highlightedTaskId, tasks, initialLoading]);
+
+  const filters = useMemo(
+    () => parseFiltersFromSearchParams(searchParams),
+    [searchParams]
+  );
+
+  const filterKey = useMemo(() => JSON.stringify(filters), [filters]);
 
   const updateFilters = useCallback((updates) => {
     setSearchParams(prev => {
@@ -92,16 +168,14 @@ export default function Home() {
       });
 
       return newParams;
-    }, {replace: true});
+    }, { replace: true });
   }, [setSearchParams]);
 
   const clearAllFilters = () => {
-    setSearchParams({assignedToId: "all"}, {replace: true});
+    setSearchParams({ assignedToId: "all" }, { replace: true });
   };
 
-  const fetchTasksPage = useCallback(async (pageNum = 1, isNewFilter = false) => {
-    if (fetchingRef.current && !isNewFilter) return;
-    fetchingRef.current = true;
+  const fetchSinglePage = useCallback(async (pageNum, { isNewFilter = false, recordMaxPage = true } = {}) => {
     setError("");
 
     if (isNewFilter) {
@@ -115,13 +189,13 @@ export default function Home() {
         ...filters,
         assignedToId: filters.assignedToId === "all" ? "" : filters.assignedToId,
         page: pageNum,
-        perPage: 75,
+        perPage: PER_PAGE,
       };
 
       // call getDeletedTasks when isDeleted is active/true
       const data = filters.isDeleted
-      ? await getDeletedTasks(apiFilters)
-      : await getTasks(apiFilters);
+        ? await getDeletedTasks(apiFilters)
+        : await getTasks(apiFilters);
 
       const newTasks = data.tasks || [];
       const more = Boolean(data.hasMore ?? data.has_more);
@@ -137,20 +211,74 @@ export default function Home() {
       setHasMoreByStatus(moreByStatus);
       setHasMore(more);
       setPage(pageNum);
+      pageRef.current = pageNum;
+      hasMoreRef.current = more;
+
+      if (recordMaxPage) {
+        writeSavedMaxPage(filterKey, pageNum);
+      }
+
+      return { newTasks, more };
     } catch (err) {
       console.error("Failed to load tasks:", err);
       setError(err.response?.data?.error || "Failed to load tasks");
+      return { newTasks: [], more: false };
     } finally {
       setInitialLoading(false);
       setLoadingMore(false);
+    }
+  }, [filters, filterKey]);
+
+  const loadPagesUpTo = useCallback(async (targetMaxPage) => {
+    if (fetchingRef.current) return;
+    fetchingRef.current = true;
+
+    try {
+      const firstResult = await fetchSinglePage(1, { isNewFilter: true, recordMaxPage: true });
+      let canContinue = firstResult.more;
+
+      for (let p = 2; p <= targetMaxPage && canContinue; p++) {
+        const nextResult = await fetchSinglePage(p, { isNewFilter: false, recordMaxPage: true });
+        canContinue = nextResult.more;
+      }
+    } finally {
       fetchingRef.current = false;
     }
-  }, [filters]);
+  }, [fetchSinglePage]);
 
-  const fetchTasksPageRef = useRef(fetchTasksPage);
+  const fetchNextPage = useCallback(async () => {
+    if (fetchingRef.current || !hasMoreRef.current) return;
+    fetchingRef.current = true;
+    try {
+      const nextPage = pageRef.current + 1;
+      await fetchSinglePage(nextPage, { isNewFilter: false, recordMaxPage: true });
+    } finally {
+      fetchingRef.current = false;
+    }
+  }, [fetchSinglePage]);
+
+  const fetchNextPageRef = useRef(fetchNextPage);
   useEffect(() => {
-    fetchTasksPageRef.current = fetchTasksPage;
-  }, [fetchTasksPage]);
+    fetchNextPageRef.current = fetchNextPage;
+  }, [fetchNextPage]);
+
+  const handleTaskCreated = useCallback((createdTask) => {
+    if (createdTask?.id) {
+      scrollTargetTaskIdRef.current = createdTask.id;
+      setHighlightedTaskId(createdTask.id);
+      if (highlightTimeoutRef.current) {
+        clearTimeout(highlightTimeoutRef.current);
+      }
+      highlightTimeoutRef.current = setTimeout(() => {
+        setHighlightedTaskId(null);
+      }, 3000);
+    }
+
+    const targetPages = Math.max(pageRef.current, readSavedMaxPage(filterKey));
+    clearSavedMaxPage();
+    loadPagesUpTo(targetPages);
+  }, [filterKey, loadPagesUpTo]);
+
 
   const handleDragEnd = async (result) => {
     const { destination, source, draggableId } = result;
@@ -179,14 +307,14 @@ export default function Home() {
     const nowIso = new Date().toISOString();
 
     setTasks((prevTasks) => {
-        const remainingTasks = prevTasks.filter((t) => t.id !== taskId);
-        const updatedTask = {
-            ...targetTask,
-            statusId: newStatusId,
-            updatedAt: nowIso,
-        };
+      const remainingTasks = prevTasks.filter((t) => t.id !== taskId);
+      const updatedTask = {
+        ...targetTask,
+        statusId: newStatusId,
+        updatedAt: nowIso,
+      };
 
-        return [updatedTask, ...remainingTasks];
+      return [updatedTask, ...remainingTasks];
     });
 
     try {
@@ -196,7 +324,8 @@ export default function Home() {
       });
     } catch (err) {
       console.error("Failed to update status on drag drop:", err);
-      fetchTasksPage(1, true);
+      clearSavedMaxPage();
+      loadPagesUpTo(1);
     }
   };
 
@@ -208,8 +337,9 @@ export default function Home() {
   }, [resetMyTasksKey, setSearchParams]);
 
   useEffect(() => {
-    fetchTasksPage(1, true);
-  }, [fetchTasksPage]);
+    const savedMaxPage = readSavedMaxPage(filterKey);
+    loadPagesUpTo(savedMaxPage);
+  }, [filterKey, loadPagesUpTo]);
 
   useEffect(() => {
     const scrollContainer = document.getElementById("content") || window;
@@ -224,8 +354,7 @@ export default function Home() {
       const isBottom = scrollHeight - scrollTop - clientHeight <= 150;
 
       if (isBottom && hasMoreRef.current && !fetchingRef.current) {
-        const nextPage = pageRef.current + 1;
-        fetchTasksPageRef.current(nextPage, false);
+        fetchNextPageRef.current();
       }
     };
 
@@ -237,8 +366,8 @@ export default function Home() {
     <>
       <TaskFilterComponent filters={filters} onFilterChange={updateFilters}
         onClearAll={clearAllFilters} isMobile={isMobile}
-        options={{users, statuses, priorities, projects}}
-        buttonOnCreated={() => fetchTasksPage(1, true)}
+        options={{ users, statuses, priorities, projects }}
+        buttonOnCreated={handleTaskCreated}
       />
 
       {initialLoading ? (
@@ -264,7 +393,7 @@ export default function Home() {
                     {filteredTasks.map((task, index) => {
                       const canEdit = Boolean(
                         user && (
-                        task?.createdBy?.id === user.id ||
+                          task?.createdBy?.id === user.id ||
                           task?.assignedTo?.id === user.id ||
                           user.roleId === 1
                         )
@@ -273,6 +402,7 @@ export default function Home() {
                       return (
                         <TaskCardComponent key={task.id} task={task}
                           index={index} canEdit={canEdit} isMobile={isMobile}
+                          isHighlighted={task.id === highlightedTaskId}
                         />
                       );
                     })}
@@ -286,4 +416,4 @@ export default function Home() {
       )}
     </>
   );
-};
+}

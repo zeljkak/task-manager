@@ -32,28 +32,63 @@ class ProjectRepository:
         except Exception as e:
             raise ServiceUnavailableError("Database unavailable") from e
 
+    @staticmethod
+    def get_projects_list():
+        try:
+            return Project.query.order_by(Project.created_at.desc(), Project.id.desc()).all()
+        except Exception as e:
+            raise ServiceUnavailableError("Database unavailable") from e
+
 
     @staticmethod
-    def get_projects(text=None, created_by_id=None, created_before=None, created_after=None):
+    def get_projects(text=None, created_by_id=None, created_before=None, created_after=None, page=1, per_page=5):
         try:
-            projects = Project.query
+            base_query = Project.query
 
             if text and text.strip():
-                projects = projects.filter(
+                base_query = base_query.filter(
                     Project.project_name.ilike(f"%{text}%") |
                     Project.project_description.ilike(f"%{text}%")
                 )
 
             if created_by_id is not None:
-                projects = projects.filter(Project.created_by_id == created_by_id)
+                base_query = base_query.filter(Project.created_by_id == created_by_id)
 
             if created_before is not None:
-                projects = projects.filter(Project.created_at <= created_before)
+                base_query = base_query.filter(Project.created_at <= created_before)
 
             if created_after is not None:
-                projects = projects.filter(Project.created_at >= created_after)
+                base_query = base_query.filter(Project.created_at >= created_after)
 
-            return projects.order_by(Project.created_at.desc()).all()
+            offset = (page - 1) * per_page
+            fetch_limit = per_page + 1
+
+            all_projects = []
+            has_more_by_status = {}
+            any_has_more = False
+
+            for status_key, archived_flag in [("active", False), ("archived", True)]:
+                status_items = (
+                    base_query
+                    .filter(Project.archived == archived_flag)
+                    .order_by(Project.created_at.desc(), Project.id.desc())
+                    .offset(offset)
+                    .limit(fetch_limit)
+                    .all()
+                )
+
+                status_has_more = len(status_items) > per_page
+                has_more_by_status[status_key] = status_has_more
+                if status_has_more:
+                    any_has_more = True
+
+                all_projects.extend(status_items[:per_page])
+
+            return {
+                "projects": all_projects,
+                "has_more": any_has_more,
+                "has_more_by_status": has_more_by_status,
+            }
 
         except Exception as e:
             raise ServiceUnavailableError("Database unavailable") from e

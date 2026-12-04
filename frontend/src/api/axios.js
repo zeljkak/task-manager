@@ -1,5 +1,5 @@
 import axios from "axios";
-import { getCsrfAccess, getCsrfRefresh, setCsrfTokens, clearCsrfTokens, rehydrateCsrfFromStorage} from "./csrfStore.js";
+import { getCsrfAccess, getCsrfRefresh, setCsrfTokens, clearCsrfTokens, rehydrateCsrfFromStorage } from "./csrfStore.js";
 
 const API_URL = import.meta.env.VITE_API_URL;
 
@@ -37,7 +37,7 @@ const isAuthRoute = (url) => {
 let isLoggingOut = false;
 
 // soft logout: clears client state and redirects without hitting /auth/logout (avoids revoking valid refresh sessions)
-const softLogout = async (reason) => {
+export const softLogout = async (reason) => {
     if (isLoggingOut) return;
     isLoggingOut = true;
 
@@ -65,22 +65,6 @@ const softLogout = async (reason) => {
 // helper function to delay execution (wait)
 const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
-// handles the issue of multiple sources calling refresh consecutively
-let isRefreshing = false;
-let failedQueue = [];
-
-const processQueue = (error, token = null) => {
-    failedQueue.forEach((prom) => {
-        if (error) {
-            prom.reject(error);
-        } else {
-            prom.resolve(token);
-        }
-    });
-
-    failedQueue = [];
-};
-
 const REFRESH_LOCK_KEY = "refresh_lock";
 const LOCK_TIMEOUT_MS = 5000;
 
@@ -106,103 +90,76 @@ export const releaseRefreshLock = () => {
     localStorage.removeItem(REFRESH_LOCK_KEY);
 };
 
-// shared refresh session helper for AuthContext and WebSocket hook
-let refreshPromise = null;
+// single shared in-flight refresh promise across all callers in this tab
+let inFlightRefreshPromise = null;
 
-// refresh access and refresh cookies exactly once across concurrent callers
-// doesn't soft-logout on failure — callers decide
-export const refreshSession = () => {
+const executeRefresh = async () => {
     rehydrateCsrfFromStorage();
-    if (refreshPromise) {
-        return refreshPromise;
-    }
-
-    refreshPromise = (async () => {
-        if (isRefreshing) {
-            return new Promise((resolve, reject) => {
-                failedQueue.push({ resolve, reject });
-            });
-        }
-
-        isRefreshing = true;
-        const gotLock = await acquireRefreshLock();
-        // if another tab is refreshing
-        // wait for cookies + CSRF sync, do not rotate again
-        if (!gotLock) {
-            isRefreshing = false;
-            await delay(1500);
-            rehydrateCsrfFromStorage();
-            return { ok: true, shared: true };
-        }
-
-        try {
-            const { refresh } = rehydrateCsrfFromStorage();
-            if (!refresh) {
-                const err = new Error("Missing refresh CSRF token");
-                err.code = "MISSING_REFRESH_CSRF";
-                throw err;
-            }
-
-            await api.post("/auth/refresh");
-            processQueue(null);
-            rehydrateCsrfFromStorage();
-            return { ok: true };
-        } catch (err) {
-            processQueue(err, null);
-            throw err;
-        } finally {
-            releaseRefreshLock();
-            isRefreshing = false;
-            refreshPromise = null;
-        }
-    })();
-
-    return refreshPromise;
-};
-
-const runTokenRefresh = async (originalRequest) => {
-    rehydrateCsrfFromStorage();
-
-    if (isRefreshing) {
-        return new Promise((resolve, reject) => {
-            failedQueue.push({ resolve, reject });
-        }).then(() => api(originalRequest));
-    }
-
-    originalRequest._retry = true;
-    isRefreshing = true;
-
     const gotLock = await acquireRefreshLock();
+
+    // if another tab holds the lock, wait briefly for cookie/CSRF sync and rehydrate
     if (!gotLock) {
-        isRefreshing = false;
         await delay(1500);
         rehydrateCsrfFromStorage();
-        return api(originalRequest);
+        return { ok: true, shared: true };
     }
 
     try {
         const { refresh } = rehydrateCsrfFromStorage();
         if (!refresh) {
-            throw new Error("Missing refresh CSRF token");
+            const err = new Error("Missing refresh CSRF token");
+            err.code = "MISSING_REFRESH_CSRF";
+            throw err;
         }
 
         await api.post("/auth/refresh");
-        processQueue(null);
         rehydrateCsrfFromStorage();
-        return await api(originalRequest);
-    } catch (refreshError) {
-        processQueue(refreshError, null);
-        await softLogout("Refresh request failed");
-        return Promise.reject(refreshError);
+        return { ok: true };
     } finally {
         releaseRefreshLock();
-        isRefreshing = false;
+    }
+};
+
+// shared refresh session helper for AuthContext and WebSocket hook
+// deduplicates concurrent calls within the tab and coordinates across tabs
+export const refreshSession = async ({ logoutOnRevoked = true } = {}) => {
+    if (isLoggingOut) {
+        const err = new Error("Session is logging out");
+        err.code = "LOGGING_OUT";
+        throw err;
+    }
+
+    if (!inFlightRefreshPromise) {
+        inFlightRefreshPromise = executeRefresh().finally(() => {
+            inFlightRefreshPromise = null;
+        });
+    }
+
+    try {
+        return await inFlightRefreshPromise;
+    } catch (err) {
+        const errorCode = err?.response?.data?.error;
+        if (logoutOnRevoked && (errorCode === "token_revoked" || err?.code === "MISSING_REFRESH_CSRF")) {
+            await softLogout(errorCode === "token_revoked" ? "Token Revoked during refresh" : "Missing refresh CSRF token");
+        }
+        throw err;
+    }
+};
+
+const runTokenRefresh = async (originalRequest) => {
+    originalRequest._retry = true;
+
+    try {
+        await refreshSession({ logoutOnRevoked: false });
+        return await api(originalRequest);
+    } catch (refreshError) {
+        await softLogout("Refresh request failed");
+        return Promise.reject(refreshError);
     }
 };
 
 api.interceptors.request.use(
     async (config) => {
-        // read token from cookie for state-changing methods
         const method = config.method?.toUpperCase();
         const url = config.url || "";
         const isRefreshRequest = url.includes("/auth/refresh");
@@ -226,7 +183,6 @@ api.interceptors.request.use(
     },
     (error) => Promise.reject(error)
 );
-
 
 api.interceptors.response.use(
     (response) => {

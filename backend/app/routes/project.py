@@ -33,10 +33,18 @@ def get_projects():
     created_before = parse_date(request.args.get("createdBefore"))
     created_after = parse_date(request.args.get("createdAfter"))
 
-    projects = ProjectService.get_projects(text, created_by_id, created_before, created_after)
+    page = request.args.get("page", default=1, type=int)
+    page = max(1, page) if page is not None else 1
+
+    per_page = request.args.get("perPage", default=5, type=int)
+    per_page = min(max(1, per_page), 50) if per_page is not None else 5
+
+    result = ProjectService.get_projects(text, created_by_id, created_before, created_after, page, per_page)
 
     return jsonify({
-        "projects": ProjectResponseSchema(many=True).dump(projects)
+        "projects": ProjectResponseSchema(many=True).dump(result["projects"]),
+        "has_more": result["has_more"],
+        "has_more_by_status": result["has_more_by_status"],
     }), 200
 
 @project_bp.route('/list', methods=['GET'])
@@ -44,7 +52,7 @@ def get_projects():
 @jwt_required()
 
 def get_projects_list():
-    projects = ProjectService.get_projects()
+    projects = ProjectService.get_projects_list()
 
     return jsonify({
         "projects": ProjectSummarySchema(many=True).dump(projects)

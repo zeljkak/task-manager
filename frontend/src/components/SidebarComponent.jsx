@@ -19,8 +19,14 @@ function SidebarComponent({ isVisible, setIsVisible, isMobile, onMyTasksClick })
     const navigate = useNavigate();
 
     const clearScrollSession = () => {
-        sessionStorage.removeItem("notification-scroll-target");
-        sessionStorage.removeItem("global_scroll_target");
+        sessionStorage.removeItem("notification-scroll-target"); // inbox card
+        sessionStorage.removeItem("global_scroll_target"); // task card
+        sessionStorage.removeItem("projects_fetched_max_page"); // project load & filter data
+        sessionStorage.removeItem("home_fetched_max_page"); // task load & filter data
+
+        const contentEl = document.getElementById("content");
+        if (contentEl) contentEl.scrollTop = 0;
+        window.scrollTo(0, 0);
     };
 
     const handleLogout = async (e) => {
@@ -34,6 +40,21 @@ function SidebarComponent({ isVisible, setIsVisible, isMobile, onMyTasksClick })
         setIsVisible(prev => !prev);
     };
     const iconSize = isMobile ? 34 : 24;
+
+    useEffect(() => {
+        const enforceSmallViewportCollapse = () => {
+            if (window.innerWidth < 750 || window.innerHeight < 500) {
+                setIsVisible(prev => (prev ? false : prev))
+            }
+        };
+
+        enforceSmallViewportCollapse();
+        window.addEventListener("resize", enforceSmallViewportCollapse);
+
+        return () => {
+            window.removeEventListener("resize", enforceSmallViewportCollapse);
+        };
+    }, [setIsVisible]);
 
     useEffect(() => {
         const instances = tippy('#sidebar [data-tippy-content]', {

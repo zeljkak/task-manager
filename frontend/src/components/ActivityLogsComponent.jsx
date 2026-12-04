@@ -1,7 +1,8 @@
 import {useEffect, useState, useRef, useCallback, useLayoutEffect} from "react";
 import { Link } from "react-router-dom";
 import {getActivityLogs, getAllUsers} from "../services/adminService.js";
-import UserAvatar from "./UserAvatar.jsx";
+import UserAvatarComponent from "./UserAvatarComponent.jsx";
+import URLComponent, { formatLinksWithNewLines } from "./URLComponent.jsx";
 
 function ActivityLogsComponent ({ onCancel, isMobile }) {
   const [logsList, setLogsList] = useState([]);
@@ -365,6 +366,13 @@ function ActivityLogsComponent ({ onCancel, isMobile }) {
                                 </colgroup>
                                 <tbody>
                                     {logsList.map((a) => {
+                                        const formattedOldValue = a.oldValue
+                                            ? formatLinksWithNewLines(String(a.oldValue))
+                                            : "";
+                                        const formattedNewValue = a.newValue
+                                            ? formatLinksWithNewLines(String(a.newValue))
+                                            : "";
+
                                         return (
                                             <tr key={a.id}>
                                                 <td style={{ color: a.task?.isDeleted ? "red" : "inherit" }}>
@@ -380,8 +388,12 @@ function ActivityLogsComponent ({ onCancel, isMobile }) {
                                                 <td>{a.user.firstName} {a.user.lastName}</td>
                                                 <td>{a.action}</td>
                                                 <td>{a.field}</td>
-                                                <td className={"shrink"}>{a.oldValue}</td>
-                                                <td className={"shrink"}>{a.newValue}</td>
+                                                <td className={"shrink"}>
+                                                  <URLComponent text={formattedOldValue} placeholder="" />
+                                                </td>
+                                                <td className={"shrink"}>
+                                                  <URLComponent text={formattedNewValue} placeholder="" />
+                                                </td>
                                                 <td>
                                                     {(() => {
                                                         const d = new Date(a.createdAt);
@@ -431,8 +443,8 @@ function ActivityLogsComponent ({ onCancel, isMobile }) {
                       <span>Assigned to: </span>
                       {hoveredTask.assignedTo ? (
                         <>
-                          <UserAvatar user={hoveredTask.assignedTo}
-                            size={20} isMobile={isMobile}
+                          <UserAvatarComponent user={hoveredTask.assignedTo}
+                                               size={20} isMobile={isMobile}
                           />
                           {assigneeLabel && <span> {assigneeLabel}</span>}
                         </>

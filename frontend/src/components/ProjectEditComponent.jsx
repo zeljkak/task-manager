@@ -5,6 +5,7 @@ import { createProjectAttachment, updateProject, archiveProject, unarchiveProjec
 import { deleteAttachment } from "../services/attachmentService.js";
 import AttachmentIcon from "../components/icons/AttachmentIcon.jsx";
 import DeleteIcon from "../components/icons/DeleteIcon.jsx";
+import URLComponent, { formatLinksWithNewLines } from "./URLComponent.jsx";
 
 function ProjectEditComponent({ project, renderMobileBackButton,
     iconSize, user, syncUpdates}) {
@@ -24,6 +25,15 @@ function ProjectEditComponent({ project, renderMobileBackButton,
 
     const debounceTimeoutRef = useRef(null);
     const lastValidTitleRef = useRef(project?.projectName || "");
+
+    const [isEditingDescription, setIsEditingDescription] = useState(false);
+    const descriptionTextareaRef = useRef(null);
+
+    useEffect(() => {
+        if (isEditingDescription && descriptionTextareaRef.current) {
+            descriptionTextareaRef.current.focus();
+        }
+    }, [isEditingDescription]);
 
     useEffect(() => {
         setProjectData({
@@ -72,18 +82,28 @@ function ProjectEditComponent({ project, renderMobileBackButton,
 
     const handleBlur = (e) => {
         const { name, value } = e.target;
+        if (name === "projectDescription") {
+            setIsEditingDescription(false);
+        }
         if (name === "projectName" || name === "projectDescription") {
             if (debounceTimeoutRef.current) {
                 clearTimeout(debounceTimeoutRef.current);
             }
 
+            const nextValue = name === "projectDescription" ? formatLinksWithNewLines(value) : value;
             const propValue = name === "projectName" ? project?.projectName : project?.projectDescription;
-            if ((value || "") !== (propValue || "")) {
+            if ((nextValue || "") !== (propValue || "")) {
                 const currentData = {
                     ...projectData,
-                    [name]: value
+                    [name]: nextValue
                 };
+                setProjectData(currentData);
                 submitProjectUpdate(currentData);
+            } else if (name === "projectDescription" && nextValue !== value) {
+                setProjectData(prev => ({
+                    ...prev,
+                    projectDescription: nextValue
+                }));
             }
         }
     };
@@ -171,6 +191,9 @@ function ProjectEditComponent({ project, renderMobileBackButton,
         }
 
         const value = rawValue === "" ? null : rawValue;
+        const formattedValue = name === "projectDescription" && typeof value === "string"
+            ? formatLinksWithNewLines(value)
+            : value;
 
         const updatedProjectData = {
             ...projectData,
@@ -184,7 +207,10 @@ function ProjectEditComponent({ project, renderMobileBackButton,
                 clearTimeout(debounceTimeoutRef.current);
             }
             debounceTimeoutRef.current = setTimeout(() => {
-                submitProjectUpdate(updatedProjectData);
+                submitProjectUpdate({
+                    ...updatedProjectData,
+                    [name]: formattedValue
+                });
             }, 1000);
         } else {
             await submitProjectUpdate(updatedProjectData);
@@ -218,10 +244,19 @@ function ProjectEditComponent({ project, renderMobileBackButton,
                 )}
                 <div className="form-input">
                     <div className="form-element">
-                        <textarea name="projectDescription" className="inline-form-element"
-                            placeholder="Enter description" value={projectData.projectDescription}
-                            onChange={handleChange} onBlur={handleBlur}
-                        />
+                        {isEditingDescription ? (
+                            <textarea ref={descriptionTextareaRef} name="projectDescription"
+                                className="inline-form-element" placeholder="Enter description"
+                                value={projectData.projectDescription} onChange={handleChange}
+                                onBlur={handleBlur}
+                            />
+                        ) : (
+                            <div className="description-preview"
+                                onClick={() => setIsEditingDescription(true)}
+                            >
+                                <URLComponent text={projectData.projectDescription} placeholder={"Enter description"} />
+                            </div>
+                        )}
                     </div>
                     <div className="form-element">
                         <label>Status:</label>

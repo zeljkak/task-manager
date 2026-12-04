@@ -36,7 +36,7 @@ function getBackgroundColor(seed) {
     return AVATAR_COLORS[Math.abs(hash) % AVATAR_COLORS.length];
 }
 
-function UserAvatar({ user, size, isMobile }) {
+function UserAvatarComponent({ user, size, isMobile }) {
     const avatarRef = useRef(null);
 
     const fullName = `${user?.firstName || ""} ${user?.lastName || ""}`.trim();
@@ -92,4 +92,4 @@ function UserAvatar({ user, size, isMobile }) {
     );
 }
 
-export default UserAvatar;
+export default UserAvatarComponent;

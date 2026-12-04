@@ -7,7 +7,7 @@ import BackIcon from "../components/icons/BackIcon.jsx";
 import TaskEditComponent from "../components/TaskEditComponent.jsx";
 import TaskViewComponent from "../components/TaskViewComponent.jsx";
 import CreateTaskComponent from "../components/CreateTaskComponent.jsx";
-import UserAvatar from "../components/UserAvatar.jsx";
+import UserAvatarComponent from "../components/UserAvatarComponent.jsx";
 
 function Task ({}) {
     const APP_URL = import.meta.env.VITE_APP_URL;
@@ -214,9 +214,10 @@ function Task ({}) {
         <>
             <div className={"task-info-box"}>
                 <p>Created by:</p>
-                <a href={"#"} target="_blank" rel="noopener noreferrer">
-                    {task?.createdBy?.firstName} {task?.createdBy?.lastName}
-                </a>
+                <span className="avatar-item-span" key={task?.createdBy.id}
+                      style={{display: "inline-flex", cursor: isMobile ? "pointer" : "default"}}>
+                    <UserAvatarComponent user={task?.createdBy} size={iconSize} isMobile={isMobile}/>
+                </span>
             </div>
         </>
     );
@@ -229,9 +230,9 @@ function Task ({}) {
                     {task?.followers?.map(follower => {
                         const latestFollower = users.find(u => u.id === follower.id) || follower;
                         return (
-                            <span className="follower-avatar-item" key={follower.id}
+                            <span className="avatar-item-span" key={follower.id}
                                   style={{display: "inline-flex", cursor: isMobile ? "pointer" : "default"}}>
-                                <UserAvatar user={latestFollower} size={iconSize} isMobile={isMobile}/>
+                                <UserAvatarComponent user={latestFollower} size={iconSize} isMobile={isMobile}/>
                             </span>
                         );
                     })}

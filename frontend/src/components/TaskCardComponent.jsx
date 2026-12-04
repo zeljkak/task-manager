@@ -4,8 +4,7 @@ import PriorityIcon from "./icons/PriorityIcon.jsx";
 import EstimatedHoursIcon from "./icons/EstimatedHoursIcon.jsx";
 import ProjectIcon from "./icons/ProjectIcon.jsx";
 import DueDateIcon from "./icons/DueDateIcon.jsx";
-import UserIcon from "./icons/UserIcon.jsx";
-import UserAvatar from "./UserAvatar.jsx";
+import UserAvatarComponent from "./UserAvatarComponent.jsx";
 
 function TaskData({ task, isMobile }) {
     let capitalize = task.priority?.level.charAt(0).toUpperCase() + task.priority?.level.slice(1).toLowerCase();
@@ -17,7 +16,7 @@ function TaskData({ task, isMobile }) {
                 {task.priority?.level ? capitalize : "No priority"}
             </p>
             <p className={"task-assignee"}>
-                <UserAvatar user={task.assignedTo} size={20} isMobile={isMobile} />
+                <UserAvatarComponent user={task.assignedTo} size={20} isMobile={isMobile} />
                 {task.assignedTo?.firstName}
             </p>
             <p className={"task-due-date"}>
@@ -36,7 +35,7 @@ function TaskData({ task, isMobile }) {
     );
 }
 
-function TaskCardComponent({ task, index, canEdit, isMobile }) {
+function TaskCardComponent({ task, index, canEdit, isMobile, isHighlighted }) {
     const navigate = useNavigate();
 
     const handleClick = () => {
@@ -55,7 +54,7 @@ function TaskCardComponent({ task, index, canEdit, isMobile }) {
               onClick={handleClick}
               style={{ userSelect: "none", marginBottom: "8px", ...provided.draggableProps.style }}>
 
-                <div className="card-body">
+                <div className={`card-body ${isHighlighted ? "highlight" : ""}`}>
                   <h5 className="task-title">{task.title}</h5>
                   <TaskData task={task} isMobile={isMobile} />
                 </div>

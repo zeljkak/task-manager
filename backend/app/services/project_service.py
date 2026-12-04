@@ -35,10 +35,14 @@ class ProjectService:
     def get_active_projects():
         return ProjectRepository.get_active_projects()
 
+    @staticmethod
+    def get_projects_list():
+        return ProjectRepository.get_projects_list()
+
 
     @staticmethod
-    def get_projects(text=None, created_by_id=None, created_before=None, created_after=None):
-        return ProjectRepository.get_projects(text, created_by_id, created_before, created_after)
+    def get_projects(text=None, created_by_id=None, created_before=None, created_after=None, page=1, per_page=5):
+        return ProjectRepository.get_projects(text, created_by_id, created_before, created_after, page, per_page)
 
 
     @staticmethod
