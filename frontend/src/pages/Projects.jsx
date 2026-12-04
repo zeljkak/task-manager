@@ -6,6 +6,13 @@ import ProjectStatusComponent from "../components/ProjectStatusComponent.jsx";
 import ProjectFilterComponent from "../components/ProjectFilterComponent.jsx";
 import { getProjects, archiveProject, unarchiveProject } from "../services/projectService.js";
 import { useAuth } from "../context/useAuth.js";
+import { createMaxPageStorage } from "../utils/paginationStorage.js";
+import { parseSearchParamsToFilters } from "../utils/filterParams.js";
+import { usePaginatedScroll } from "../utils/usePaginatedScroll.js";
+import { scrollElementIntoViewCentered } from "../utils/scrollHelpers.js";
+import { isAdmin } from "../utils/permissions.js";
+import { buildUpdatedSearchParams } from "../utils/searchParamsHelpers.js";
+
 
 const DEFAULT_FILTERS = {
   projectText: "",
@@ -16,61 +23,16 @@ const DEFAULT_FILTERS = {
 
 const INT_KEYS = ["createdById"];
 const PER_PAGE = 5;
-const PROJECTS_MAX_PAGE_KEY = "projects_fetched_max_page";
 
-const parseFiltersFromSearchParams = (searchParams) => {
-  const current = { ...DEFAULT_FILTERS };
+const { readSavedMaxPage, writeSavedMaxPage, clearSavedMaxPage } = createMaxPageStorage(
+  "projects_fetched_max_page",
+  "project page count"
+);
 
-  for (const key of Object.keys(DEFAULT_FILTERS)) {
-    if (!searchParams.has(key)) continue;
-
-    const rawVal = searchParams.get(key);
-
-    if (INT_KEYS.includes(key) && rawVal !== "" && !isNaN(rawVal)) {
-      current[key] = parseInt(rawVal, 10);
-    } else {
-      current[key] = rawVal;
-    }
-  }
-  return current;
-};
-
-const readSavedMaxPage = (filterKey) => {
-  try {
-    const raw = sessionStorage.getItem(PROJECTS_MAX_PAGE_KEY);
-    if (!raw) return 1;
-
-    const parsed = JSON.parse(raw);
-    if (!parsed || parsed.filterKey !== filterKey) return 1;
-
-    const maxPage = parseInt(parsed.maxPage, 10);
-    return Number.isFinite(maxPage) && maxPage > 1 ? maxPage : 1;
-  } catch (err) {
-    console.warn("Failed to read saved project page count:", err);
-    return 1;
-  }
-};
-
-const clearSavedMaxPage = () => {
-  try {
-    sessionStorage.removeItem(PROJECTS_MAX_PAGE_KEY);
-  } catch (err) {
-    console.warn("Failed to clear saved project page count:", err);
-  }
-};
-
-const writeSavedMaxPage = (filterKey, maxPage) => {
-  try {
-    const existing = readSavedMaxPage(filterKey);
-    const nextMaxPage = Math.max(existing, maxPage);
-    sessionStorage.setItem(
-      PROJECTS_MAX_PAGE_KEY,
-      JSON.stringify({ filterKey, maxPage: nextMaxPage })
-    );
-  } catch (err) {
-    console.warn("Failed to save project page count:", err);
-  }
-};
+const parseFiltersFromSearchParams = (searchParams) =>
+  parseSearchParamsToFilters(searchParams, DEFAULT_FILTERS, {
+    intKeys: INT_KEYS,
+  });
 
 export default function Projects() {
   const { user } = useAuth();
@@ -85,26 +47,12 @@ export default function Projects() {
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
 
-  const pageRef = useRef(1);
-  const hasMoreRef = useRef(false);
-  const fetchingRef = useRef(false);
-
   const [highlightedProjectId, setHighlightedProjectId] = useState(null);
   const highlightTimeoutRef = useRef(null);
   const scrollTargetProjectIdRef = useRef(null);
 
-  const canEdit = Boolean(user && user.roleId === 1);
-
   const { isMobile, isDraggable, users = [], refreshDropdowns } = useOutletContext();
   const iconSize = isMobile ? 34 : 24;
-
-  useEffect(() => {
-    pageRef.current = page;
-  }, [page]);
-
-  useEffect(() => {
-    hasMoreRef.current = hasMore;
-  }, [hasMore]);
 
   useEffect(() => {
     return () => {
@@ -125,13 +73,7 @@ export default function Projects() {
 
     if (element) {
       scrollTargetProjectIdRef.current = null;
-      requestAnimationFrame(() => {
-        element.scrollIntoView({
-          behavior: "smooth",
-          block: "center",
-          inline: "center"
-        });
-      });
+      scrollElementIntoViewCentered(element);
     }
   }, [highlightedProjectId, projectItems, initialLoading]);
 
@@ -143,19 +85,7 @@ export default function Projects() {
   const filterKey = useMemo(() => JSON.stringify(filters), [filters]);
 
   const updateFilters = useCallback((updates) => {
-    setSearchParams((prev) => {
-      const newParams = new URLSearchParams(prev);
-
-      Object.entries(updates).forEach(([key, val]) => {
-        if (val !== undefined && val !== null && val !== "") {
-          newParams.set(key, String(val));
-        } else {
-          newParams.delete(key);
-        }
-      });
-
-      return newParams;
-    }, { replace: true });
+    setSearchParams((prev) => buildUpdatedSearchParams(prev, updates), { replace: true });
   }, [setSearchParams]);
 
   const clearAllFilters = useCallback(() => {
@@ -201,8 +131,6 @@ export default function Projects() {
       setHasMoreByStatus(moreByStatus);
       setHasMore(more);
       setPage(pageNum);
-      pageRef.current = pageNum;
-      hasMoreRef.current = more;
 
       if (recordMaxPage) {
         writeSavedMaxPage(filterKey, pageNum);
@@ -219,38 +147,11 @@ export default function Projects() {
     }
   }, [filters, filterKey]);
 
-  const loadPagesUpTo = useCallback(async (targetMaxPage) => {
-    if (fetchingRef.current) return;
-    fetchingRef.current = true;
-
-    try {
-      const firstResult = await fetchSinglePage(1, { isNewFilter: true, recordMaxPage: true });
-      let canContinue = firstResult.more;
-
-      for (let p = 2; p <= targetMaxPage && canContinue; p++) {
-        const nextResult = await fetchSinglePage(p, { isNewFilter: false, recordMaxPage: true });
-        canContinue = nextResult.more;
-      }
-    } finally {
-      fetchingRef.current = false;
-    }
-  }, [fetchSinglePage]);
-
-  const fetchNextPage = useCallback(async () => {
-    if (fetchingRef.current || !hasMoreRef.current) return;
-    fetchingRef.current = true;
-    try {
-      const nextPage = pageRef.current + 1;
-      await fetchSinglePage(nextPage, { isNewFilter: false, recordMaxPage: true });
-    } finally {
-      fetchingRef.current = false;
-    }
-  }, [fetchSinglePage]);
-
-  const fetchNextPageRef = useRef(fetchNextPage);
-  useEffect(() => {
-    fetchNextPageRef.current = fetchNextPage;
-  }, [fetchNextPage]);
+  const { pageRef, loadPagesUpTo } = usePaginatedScroll({
+    fetchSinglePage,
+    page,
+    hasMore,
+  });
 
   const handleProjectCreated = useCallback(async (createdProject) => {
     if (createdProject?.id) {
@@ -270,41 +171,12 @@ export default function Projects() {
     if (refreshDropdowns) {
       await refreshDropdowns();
     }
-  }, [filterKey, loadPagesUpTo, refreshDropdowns]);
+  }, [filterKey, loadPagesUpTo, pageRef, refreshDropdowns]);
 
   useEffect(() => {
     const savedMaxPage = readSavedMaxPage(filterKey);
     loadPagesUpTo(savedMaxPage);
   }, [filterKey, loadPagesUpTo]);
-
-  useEffect(() => {
-    const scrollContainer = document.getElementById("content") || window;
-
-    const handleVerticalScroll = () => {
-      const target =
-        scrollContainer === window
-          ? document.documentElement
-          : scrollContainer;
-
-      const { scrollTop, scrollHeight, clientHeight } = target;
-      const isBottom = scrollHeight - scrollTop - clientHeight <= 150;
-
-      if (isBottom && hasMoreRef.current && !fetchingRef.current) {
-        fetchNextPageRef.current();
-      }
-    };
-
-    scrollContainer.addEventListener("scroll", handleVerticalScroll);
-    return () => scrollContainer.removeEventListener("scroll", handleVerticalScroll);
-  }, []);
-
-  const syncUpdates = async () => {
-    clearSavedMaxPage();
-    await loadPagesUpTo(1);
-    if (refreshDropdowns) {
-      await refreshDropdowns();
-    }
-  };
 
   const handleDragEnd = async (result) => {
     if (isDraggable) return;
@@ -313,11 +185,12 @@ export default function Projects() {
 
     if (!destination) return;
     if (destination.droppableId === source.droppableId) return;
-    if (!canEdit) return;
 
     const projectId = parseInt(draggableId, 10);
     const targetProject = projectItems.find((p) => p.id === projectId);
     if (!targetProject) return;
+
+    if (!isAdmin(user)) return;
 
     const isArchiving = destination.droppableId === "archived";
 
@@ -370,7 +243,7 @@ export default function Projects() {
       <ProjectFilterComponent filters={filters}
         onFilterChange={updateFilters} onClearAll={clearAllFilters}
         isMobile={isMobile} options={{ users }}
-        buttonOnCreated={handleProjectCreated} canEdit={canEdit}
+        buttonOnCreated={handleProjectCreated} canEdit={isAdmin(user)}
       />
 
       {initialLoading ? (
@@ -392,7 +265,7 @@ export default function Projects() {
                 >
                   {grouped[section.key].map((project, index) => (
                     <ProjectCardComponent key={project.id} project={project} size={iconSize}
-                      index={index} canEdit={canEdit} isMobile={isDraggable}
+                      index={index} canEdit={isAdmin(user)} isMobile={isDraggable}
                       isHighlighted={project.id === highlightedProjectId}
                     />
                   ))}

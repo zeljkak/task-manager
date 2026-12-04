@@ -1,10 +1,11 @@
-import {useEffect, useState, useCallback} from "react";
-import {useNavigate, useOutletContext, useParams, Link} from "react-router-dom";
-import {useAuth} from "../context/useAuth.js";
-import {getProject} from "../services/projectService.js";
-import BackIcon from "../components/icons/BackIcon.jsx";
+import { useEffect, useState, useCallback } from "react";
+import { useNavigate, useOutletContext, useParams } from "react-router-dom";
+import { useAuth } from "../context/useAuth.js";
+import { getProject } from "../services/projectService.js";
 import ProjectEditComponent from "../components/ProjectEditComponent.jsx";
 import UserAvatarComponent from "../components/UserAvatarComponent.jsx";
+import MobileBackButtonComponent from "../components/MobileBackButtonComponent.jsx";
+import { isAdmin } from "../utils/permissions.js";
 
 function Project ({}) {
     const { projectId } = useParams();
@@ -47,35 +48,32 @@ function Project ({}) {
     if (loading) return <div className="spinner"><p className={"loading"}>Loading project details...</p></div>;
     if (error) return <div className="error-message"><p className={"error"}>{error}</p></div>;
 
-    const canEdit = Boolean(user && user.roleId === 1);
+    const canEdit = isAdmin(user);
 
     const createdByDiv = (
         <>
             <div className={"project-info-box"}>
                 <p>Created by:</p>
                 <span className="avatar-item-span" key={project?.createdBy?.id}
-                      style={{display: "inline-flex", cursor: isMobile ? "pointer" : "default"}}>
-                    <UserAvatarComponent user={project?.createdBy} size={iconSize} isMobile={isMobile}/>
+                      style={{ display: "inline-flex", cursor: isMobile ? "pointer" : "default" }}>
+                    <UserAvatarComponent user={project?.createdBy} size={iconSize} isMobile={isMobile} />
                 </span>
             </div>
         </>
     );
 
-    const renderMobileBackButton = () => {
-        if (!isMobile) return null;
-        return (
-            <button type="button" className="submenu-back-button"
-                onClick={() => navigate(-1)}>
-                <BackIcon size={iconSize} />
-            </button>
-        );
-    };
+    const renderMobileBackButton = () => (
+        <MobileBackButtonComponent isMobile={isMobile}
+            onClick={() => navigate(-1)}
+        />
+    );
 
     return (
         <div className={"project-details"}>
             {canEdit ? (
-                <ProjectEditComponent project={project} renderMobileBackButton={renderMobileBackButton}
-                                   iconSize={iconSize} syncUpdates={syncUpdates} user={user}
+                <ProjectEditComponent project={project} user={user}
+                    renderMobileBackButton={renderMobileBackButton}
+                    iconSize={iconSize} syncUpdates={syncUpdates}
                 />
             ) : ("")}
             <div className={"project-info"}>

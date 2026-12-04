@@ -6,6 +6,12 @@ import TaskStatusComponent from "../components/TaskStatusComponent.jsx";
 import TaskFilterComponent from "../components/TaskFilterComponent.jsx";
 import { getDeletedTasks, getTasks, updateTask } from "../services/taskService.js";
 import { useAuth } from "../context/useAuth.js";
+import { createMaxPageStorage } from "../utils/paginationStorage.js";
+import { parseSearchParamsToFilters } from "../utils/filterParams.js";
+import { usePaginatedScroll } from "../utils/usePaginatedScroll.js";
+import { scrollElementIntoViewCentered } from "../utils/scrollHelpers.js";
+import { canEditTask } from "../utils/permissions.js";
+import { buildUpdatedSearchParams } from "../utils/searchParamsHelpers.js";
 
 const DEFAULT_FILTERS = {
   text: "",
@@ -26,65 +32,22 @@ const DEFAULT_FILTERS = {
 
 const INT_KEYS = ["statusId", "priorityId", "projectId", "followedById"];
 const PER_PAGE = 75;
-const HOME_MAX_PAGE_KEY = "home_fetched_max_page";
 
-const parseFiltersFromSearchParams = (searchParams) => {
-  const current = { ...DEFAULT_FILTERS };
+const { readSavedMaxPage, writeSavedMaxPage, clearSavedMaxPage } = createMaxPageStorage(
+  "home_fetched_max_page",
+  "task page count"
+);
 
-  for (const key of Object.keys(DEFAULT_FILTERS)) {
-    if (!searchParams.has(key)) continue;
-
-    const rawVal = searchParams.get(key);
-
-    if (INT_KEYS.includes(key) && rawVal !== "" && !isNaN(rawVal)) {
-      current[key] = parseInt(rawVal, 10);
-    } else if (key === "assignedToId" && rawVal !== "me" && rawVal !== "all" && !isNaN(rawVal)) {
-      current[key] = parseInt(rawVal, 10);
-    } else if (rawVal === "true" || rawVal === "false") {
-      current[key] = rawVal === "true";
-    } else {
-      current[key] = rawVal;
-    }
-  }
-  return current;
-};
-
-const readSavedMaxPage = (filterKey) => {
-  try {
-    const raw = sessionStorage.getItem(HOME_MAX_PAGE_KEY);
-    if (!raw) return 1;
-
-    const parsed = JSON.parse(raw);
-    if (!parsed || parsed.filterKey !== filterKey) return 1;
-
-    const maxPage = parseInt(parsed.maxPage, 10);
-    return Number.isFinite(maxPage) && maxPage > 1 ? maxPage : 1;
-  } catch (err) {
-    console.warn("Failed to read saved task page count:", err);
-    return 1;
-  }
-};
-
-const writeSavedMaxPage = (filterKey, maxPage) => {
-  try {
-    const existing = readSavedMaxPage(filterKey);
-    const nextMaxPage = Math.max(existing, maxPage);
-    sessionStorage.setItem(
-      HOME_MAX_PAGE_KEY,
-      JSON.stringify({ filterKey, maxPage: nextMaxPage })
-    );
-  } catch (err) {
-    console.warn("Failed to save task page count:", err);
-  }
-};
-
-const clearSavedMaxPage = () => {
-  try {
-    sessionStorage.removeItem(HOME_MAX_PAGE_KEY);
-  } catch (err) {
-    console.warn("Failed to clear saved task page count:", err);
-  }
-};
+const parseFiltersFromSearchParams = (searchParams) =>
+  parseSearchParamsToFilters(searchParams, DEFAULT_FILTERS, {
+    intKeys: INT_KEYS,
+    customParsers: {
+      assignedToId: (rawVal) =>
+        rawVal !== "me" && rawVal !== "all" && !isNaN(rawVal)
+          ? parseInt(rawVal, 10)
+          : rawVal,
+    },
+  });
 
 export default function Home() {
   const { user } = useAuth();
@@ -98,10 +61,6 @@ export default function Home() {
   const [loadingMore, setLoadingMore] = useState(false);
   const [error, setError] = useState("");
 
-  const pageRef = useRef(1);
-  const hasMoreRef = useRef(false);
-  const fetchingRef = useRef(false);
-
   const [highlightedTaskId, setHighlightedTaskId] = useState(null);
   const highlightTimeoutRef = useRef(null);
   const scrollTargetTaskIdRef = useRef(null);
@@ -110,14 +69,6 @@ export default function Home() {
   const iconSize = isMobile ? 34 : 24;
 
   const prevResetKeyRef = useRef(resetMyTasksKey);
-
-  useEffect(() => {
-    pageRef.current = page;
-  }, [page]);
-
-  useEffect(() => {
-    hasMoreRef.current = hasMore;
-  }, [hasMore]);
 
   useEffect(() => {
     return () => {
@@ -131,18 +82,11 @@ export default function Home() {
     const targetId = scrollTargetTaskIdRef.current;
     if (!targetId || initialLoading) return;
 
-    const element =
-      document.getElementById(`task-card-${targetId}`);
+    const element = document.getElementById(`task-card-${targetId}`);
 
     if (element) {
       scrollTargetTaskIdRef.current = null;
-      requestAnimationFrame(() => {
-        element.scrollIntoView({
-          behavior: "smooth",
-          block: "center",
-          inline: "center"
-        });
-      });
+      scrollElementIntoViewCentered(element);
     }
   }, [highlightedTaskId, tasks, initialLoading]);
 
@@ -154,20 +98,15 @@ export default function Home() {
   const filterKey = useMemo(() => JSON.stringify(filters), [filters]);
 
   const updateFilters = useCallback((updates) => {
-    setSearchParams(prev => {
-      const newParams = new URLSearchParams(prev);
-
-      Object.entries(updates).forEach(([key, val]) => {
-        if (key === "assignedToId" && (val === "" || val === "all")) {
-          newParams.set("assignedToId", "all");
-        } else if (val !== undefined && val !== null && val !== "") {
-          newParams.set(key, String(val));
-        } else {
-          newParams.delete(key);
-        }
-      });
-
-      return newParams;
+    setSearchParams((prev) => {
+      const normalizedUpdates = { ...updates };
+      if (
+        Object.prototype.hasOwnProperty.call(normalizedUpdates, "assignedToId") &&
+        (normalizedUpdates.assignedToId === "" || normalizedUpdates.assignedToId === "all")
+      ) {
+        normalizedUpdates.assignedToId = "all";
+      }
+      return buildUpdatedSearchParams(prev, normalizedUpdates);
     }, { replace: true });
   }, [setSearchParams]);
 
@@ -211,8 +150,6 @@ export default function Home() {
       setHasMoreByStatus(moreByStatus);
       setHasMore(more);
       setPage(pageNum);
-      pageRef.current = pageNum;
-      hasMoreRef.current = more;
 
       if (recordMaxPage) {
         writeSavedMaxPage(filterKey, pageNum);
@@ -229,38 +166,11 @@ export default function Home() {
     }
   }, [filters, filterKey]);
 
-  const loadPagesUpTo = useCallback(async (targetMaxPage) => {
-    if (fetchingRef.current) return;
-    fetchingRef.current = true;
-
-    try {
-      const firstResult = await fetchSinglePage(1, { isNewFilter: true, recordMaxPage: true });
-      let canContinue = firstResult.more;
-
-      for (let p = 2; p <= targetMaxPage && canContinue; p++) {
-        const nextResult = await fetchSinglePage(p, { isNewFilter: false, recordMaxPage: true });
-        canContinue = nextResult.more;
-      }
-    } finally {
-      fetchingRef.current = false;
-    }
-  }, [fetchSinglePage]);
-
-  const fetchNextPage = useCallback(async () => {
-    if (fetchingRef.current || !hasMoreRef.current) return;
-    fetchingRef.current = true;
-    try {
-      const nextPage = pageRef.current + 1;
-      await fetchSinglePage(nextPage, { isNewFilter: false, recordMaxPage: true });
-    } finally {
-      fetchingRef.current = false;
-    }
-  }, [fetchSinglePage]);
-
-  const fetchNextPageRef = useRef(fetchNextPage);
-  useEffect(() => {
-    fetchNextPageRef.current = fetchNextPage;
-  }, [fetchNextPage]);
+  const { pageRef, loadPagesUpTo } = usePaginatedScroll({
+    fetchSinglePage,
+    page,
+    hasMore,
+  });
 
   const handleTaskCreated = useCallback((createdTask) => {
     if (createdTask?.id) {
@@ -277,13 +187,12 @@ export default function Home() {
     const targetPages = Math.max(pageRef.current, readSavedMaxPage(filterKey));
     clearSavedMaxPage();
     loadPagesUpTo(targetPages);
-  }, [filterKey, loadPagesUpTo]);
-
+  }, [filterKey, loadPagesUpTo, pageRef]);
 
   const handleDragEnd = async (result) => {
     const { destination, source, draggableId } = result;
 
-    // Dropped outside a valid droppable column or dropped in the same droppable column
+    // dropped outside a valid droppable column or dropped in the same droppable column
     if (!destination) return;
     if (destination.droppableId === source.droppableId) {
       return;
@@ -295,14 +204,8 @@ export default function Home() {
     const targetTask = tasks.find((t) => t.id === taskId);
     if (!targetTask) return;
 
-    const canEdit = Boolean(
-      user && (
-        targetTask?.createdBy?.id === user.id ||
-        targetTask?.assignedTo?.id === user.id ||
-        user.roleId === 1
-      )
-    );
-    if (!canEdit) return;
+
+    if (!canEditTask(user, targetTask)) return;
 
     const nowIso = new Date().toISOString();
 
@@ -341,27 +244,6 @@ export default function Home() {
     loadPagesUpTo(savedMaxPage);
   }, [filterKey, loadPagesUpTo]);
 
-  useEffect(() => {
-    const scrollContainer = document.getElementById("content") || window;
-
-    const handleVerticalScroll = () => {
-      const target =
-        scrollContainer === window
-          ? document.documentElement
-          : scrollContainer;
-
-      const { scrollTop, scrollHeight, clientHeight } = target;
-      const isBottom = scrollHeight - scrollTop - clientHeight <= 150;
-
-      if (isBottom && hasMoreRef.current && !fetchingRef.current) {
-        fetchNextPageRef.current();
-      }
-    };
-
-    scrollContainer.addEventListener("scroll", handleVerticalScroll);
-    return () => scrollContainer.removeEventListener("scroll", handleVerticalScroll);
-  }, []);
-
   return (
     <>
       <TaskFilterComponent filters={filters} onFilterChange={updateFilters}
@@ -391,14 +273,7 @@ export default function Home() {
                     hasMore={Boolean(hasMoreByStatus[taskStatus.id])} size={iconSize}
                   >
                     {filteredTasks.map((task, index) => {
-                      const canEdit = Boolean(
-                        user && (
-                          task?.createdBy?.id === user.id ||
-                          task?.assignedTo?.id === user.id ||
-                          user.roleId === 1
-                        )
-                      );
-
+                      const canEdit = canEditTask(user, task);
                       return (
                         <TaskCardComponent key={task.id} task={task}
                           index={index} canEdit={canEdit} isMobile={isMobile}

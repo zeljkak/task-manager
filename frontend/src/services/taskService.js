@@ -92,9 +92,9 @@ export const createRelation = (taskId, relatedTaskId) => {
 };
 
 export const deleteRelation = (taskId, relatedTaskId) => {
-  return api.delete(
-    `/tasks/${taskId}/related`, relatedTaskId
-  );
+  return api.delete(`/tasks/${taskId}/related`, {
+    data: { relatedTaskId },
+  });
 };
 
 export const getDeletedTask = (taskId) => {

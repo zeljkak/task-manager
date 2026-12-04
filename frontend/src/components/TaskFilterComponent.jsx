@@ -1,39 +1,44 @@
-import { useState, useEffect, useRef } from 'react';
+import { useRef } from 'react';
 import DatePickerComponent from "./DatePickerComponent.jsx";
-import BackIcon from "./icons/BackIcon.jsx";
 import { useAuth } from "../context/useAuth.js";
 import CreateButtonComponent from "./CreateButtonComponent.jsx";
+import { useFilterMenu } from "../utils/useFilterMenu.js";
+import MobileBackButtonComponent from "./MobileBackButtonComponent.jsx";
 
-export default function TaskFilterComponent({ filters, onFilterChange,
+function TaskFilterComponent({ filters, onFilterChange,
     onClearAll, options = {}, isMobile, buttonOnCreated }) {
 
     const { user } = useAuth();
     const { users = [], statuses = [], priorities = [], projects = [] } = options;
 
-    const [isMainOpen, setIsMainOpen] = useState(false);
-    const [activeSubMenu, setActiveSubMenu] = useState(null);
+    const {
+        isMainOpen,
+        activeSubMenu,
+        toggleMainFilter,
+        toggleSubMenu,
+        closeSubMenu,
+    } = useFilterMenu();
 
     const filterRef = useRef(null);
-    const { user: currentUser } = useAuth();
 
     const iconSize = isMobile ? 34 : 24;
 
     const hasActiveFilters = Boolean(
-    filters.text ||
-    (filters.assignedToId && filters.assignedToId !== "all") ||
-    filters.statusId ||
-    filters.priorityId ||
-    filters.projectId ||
-    filters.hasProject !== "" ||
-    filters.dueBefore ||
-    filters.dueAfter ||
-    filters.createdBefore ||
-    filters.createdAfter ||
-    filters.overdue !== "" ||
-    filters.hasDueDate !== "" ||
-    filters.followedById ||
-    filters.isDeleted
-);
+        filters.text ||
+        (filters.assignedToId && filters.assignedToId !== "all") ||
+        filters.statusId ||
+        filters.priorityId ||
+        filters.projectId ||
+        filters.hasProject !== "" ||
+        filters.dueBefore ||
+        filters.dueAfter ||
+        filters.createdBefore ||
+        filters.createdAfter ||
+        filters.overdue !== "" ||
+        filters.hasDueDate !== "" ||
+        filters.followedById ||
+        filters.isDeleted
+    );
 
     const formatDate = (dateStr) => {
         return dateStr && !isNaN(new Date(dateStr)) ? new Date(dateStr).toISOString() : dateStr;
@@ -41,7 +46,7 @@ export default function TaskFilterComponent({ filters, onFilterChange,
 
     const isUserSelected = (userId) => {
         if (filters.assignedToId === "me") {
-            return currentUser?.id === userId;
+            return user?.id === userId;
         }
         return filters.assignedToId === userId;
     };
@@ -50,39 +55,6 @@ export default function TaskFilterComponent({ filters, onFilterChange,
         if (!dateStr) return null;
         const parsed = new Date(dateStr);
         return !isNaN(parsed.getTime()) ? parsed : null;
-    };
-
-    useEffect(() => {
-        function handleClickOutside(event) {
-            const clickedInsideMenu = event.target.closest('.filter-options');
-            const clickedFilterButton = event.target.closest('.filter-button');
-
-            if (!clickedInsideMenu && !clickedFilterButton) {
-                setIsMainOpen(false);
-                setActiveSubMenu(null);
-            }
-        }
-        document.addEventListener('mousedown', handleClickOutside);
-        return () => document.removeEventListener('mousedown', handleClickOutside);
-    }, []);
-
-    const toggleMainFilter = () => {
-        setIsMainOpen(!isMainOpen);
-        if (isMainOpen) setActiveSubMenu(null);
-    };
-
-    const toggleSubMenu = (menuName) => {
-        setActiveSubMenu(activeSubMenu === menuName ? null : menuName);
-    };
-
-    const renderMobileBackButton = () => {
-        if (!isMobile) return null;
-        return (
-            <button type="button" className="submenu-back-button"
-                onClick={() => setActiveSubMenu(null)}>
-                <BackIcon size={iconSize} />
-            </button>
-        );
     };
 
     const formatStatus = (str) => {
@@ -99,17 +71,17 @@ export default function TaskFilterComponent({ filters, onFilterChange,
                     Assignees
                 </button>
                 <div className="assigned-to-options ">
-                    {renderMobileBackButton()}
+                    <MobileBackButtonComponent isMobile={isMobile} onClick={closeSubMenu}/>
                     <button type="button"
                         className={`assigned-to-option no-option ${filters.assignedToId === "" ? "active" : ""}`}
                         onClick={() => onFilterChange({ assignedToId: "" })}>
                         All assignees
                     </button>
-                    {users.map(user => (
-                        <button key={user.id} type="button"
-                            className={`assigned-to-option ${isUserSelected(user.id) ? "active" : ""}`}
-                            onClick={() => onFilterChange({ assignedToId: user.id })}>
-                            {user.firstName} {user.lastName}
+                    {users.map(u => (
+                        <button key={u.id} type="button"
+                            className={`assigned-to-option ${isUserSelected(u.id) ? "active" : ""}`}
+                            onClick={() => onFilterChange({ assignedToId: u.id })}>
+                            {u.firstName} {u.lastName}
                         </button>
                     ))}
                 </div>
@@ -122,16 +94,16 @@ export default function TaskFilterComponent({ filters, onFilterChange,
                     Followers
                 </button>
                 <div className="followed-by-options card">
-                    {renderMobileBackButton()}
+                    <MobileBackButtonComponent isMobile={isMobile} onClick={closeSubMenu}/>
                     <button type="button" className="followed-by-option no-option"
                         onClick={() => onFilterChange({ followedById: "" })}>
                         Clear
                     </button>
-                    {users.map(user => (
-                        <button key={user.id} type="button"
-                            className={`followed-by-option ${user.id === filters.followedById ? "active" : ""}`}
-                            onClick={() => onFilterChange({ followedById: user.id })}>
-                            {user.firstName} {user.lastName}
+                    {users.map(u => (
+                        <button key={u.id} type="button"
+                            className={`followed-by-option ${u.id === filters.followedById ? "active" : ""}`}
+                            onClick={() => onFilterChange({ followedById: u.id })}>
+                            {u.firstName} {u.lastName}
                         </button>
                     ))}
                 </div>
@@ -144,7 +116,7 @@ export default function TaskFilterComponent({ filters, onFilterChange,
                     Status
                 </button>
                 <div className="status-options card">
-                    {renderMobileBackButton()}
+                    <MobileBackButtonComponent isMobile={isMobile} onClick={closeSubMenu}/>
                     <button type="button" className="status-option no-option"
                         onClick={() => onFilterChange({ statusId: "" })}>
                         Clear
@@ -166,7 +138,7 @@ export default function TaskFilterComponent({ filters, onFilterChange,
                     Priority
                 </button>
                 <div className="priority-options card">
-                    {renderMobileBackButton()}
+                    <MobileBackButtonComponent isMobile={isMobile} onClick={closeSubMenu}/>
                     <button type="button" className="priority-option no-option"
                         onClick={() => onFilterChange({ priorityId: "" })}>
                         Clear
@@ -188,7 +160,7 @@ export default function TaskFilterComponent({ filters, onFilterChange,
                     Project
                 </button>
                 <div className="project-options card">
-                    {renderMobileBackButton()}
+                    <MobileBackButtonComponent isMobile={isMobile} onClick={closeSubMenu}/>
                     <button type="button" className="project-option no-option"
                         onClick={() => onFilterChange({ projectId: "", hasProject: "" })}>
                         Clear
@@ -215,7 +187,7 @@ export default function TaskFilterComponent({ filters, onFilterChange,
                     Created
                 </button>
                 <div className="created-date-options card">
-                    {renderMobileBackButton()}
+                    <MobileBackButtonComponent isMobile={isMobile} onClick={closeSubMenu}/>
                     <button type="button" className="created-date-option no-option"
                         onClick={() => onFilterChange({ createdBefore: "", createdAfter: "" })}>
                         Clear
@@ -236,7 +208,7 @@ export default function TaskFilterComponent({ filters, onFilterChange,
                     Due
                 </button>
                 <div className="due-date-options card">
-                    {renderMobileBackButton()}
+                    <MobileBackButtonComponent isMobile={isMobile} onClick={closeSubMenu}/>
                     <button type="button" className="due-date-option no-option"
                         onClick={() => onFilterChange({ dueBefore: "", dueAfter: "", overdue: "", hasDueDate: "" })}>
                         Clear
@@ -261,7 +233,7 @@ export default function TaskFilterComponent({ filters, onFilterChange,
             </div>
 
             {/* Deleted */}
-            {user.roleId === 1 && (
+            {user?.roleId === 1 && (
                 <div className={`deleted-container`}>
                     <button type="button" className={`deleted-filter ${filters.isDeleted ? "active" : ""}`}
                         onClick={() => onFilterChange({ isDeleted: filters.isDeleted ? "" : true })}>
@@ -309,3 +281,5 @@ export default function TaskFilterComponent({ filters, onFilterChange,
         </div>
     );
 }
+
+export default TaskFilterComponent;

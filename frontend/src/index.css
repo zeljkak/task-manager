@@ -737,6 +737,11 @@ thead {
   padding: 5px 0;
 }
 
+.comment-header > strong,
+.comment-text {
+  color: var(--text-muted);
+}
+
 .comment-item > hr {
   width: 100%;
 }
@@ -831,12 +836,23 @@ thead {
   opacity: 0.4;
 }
 
-.task-info-box > button {
+.related-task-item {
+  display: flex;
+  align-items: start;
+}
+
+.task-info-box > button,
+.related-task-item > button {
   text-align: left;
   border: 0;
   padding: 0;
   background-color: inherit;
   opacity: 1;
+}
+
+.related-task-item > button > svg {
+  margin: 0 !important;
+  padding-right: 5px;
 }
 
 .delete-task-button {
@@ -1016,7 +1032,8 @@ thead {
 
 .description-preview,
 .description-text {
-  min-height: 30vh; /* matches textarea height */
+  min-height: 30vh; /* matches minimum textarea height */
+  height: auto;
   word-break: break-all;
   white-space: pre-wrap;
   cursor: text;
@@ -1024,6 +1041,14 @@ thead {
   border: 1px solid var(--border-subtle);
   border-radius: 5px;
   padding: 2px 5px;
+}
+
+.form-element > textarea[name="description"],
+.form-element > textarea[name="projectDescription"] {
+  min-height: 30vh;
+  height: auto;
+  overflow-y: hidden;
+  resize: none;
 }
 
 .comment-text {
@@ -2067,7 +2092,11 @@ hr {
   .task-info-box, .project-info-box {
     display: grid;
     width: 100%;
-    grid-template-columns: repeat(2, 1fr);
+    grid-template-columns: 2fr 3fr;
+  }
+
+  .followers-div {
+    align-items: center
   }
 
   .profile-info {

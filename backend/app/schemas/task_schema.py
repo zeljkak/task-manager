@@ -6,6 +6,10 @@ from backend.app.schemas.priority_schema import PriorityResponseSchema
 from backend.app.schemas.summary_schema import ProjectSummarySchema, UserSummarySchema, TaskSummarySchema
 
 
+def _sort_related_by_id(obj):
+    items = getattr(obj, "all_related", None) or []
+    return sorted(items, key=lambda item: item.id if hasattr(item, "id") else item["id"])
+
 class TaskSchema(Schema):
     title = fields.Str(required=True)
     description = fields.Str(allow_none=True)
@@ -45,8 +49,12 @@ class TaskResponseSchema(Schema):
     created_at = fields.DateTime(data_key="createdAt")
     created_by = fields.Nested(UserSummarySchema, data_key="createdBy")
     followers = fields.Nested(UserSummarySchema, many=True)
-    related = fields.Nested(TaskSummarySchema, many=True, attribute="all_related")
+    related = fields.Method("get_related")
     attachments = fields.Nested(AttachmentResponseSchema, many=True)
+
+    def get_related(self, obj):
+        sorted_items = _sort_related_by_id(obj)
+        return TaskSummarySchema(many=True).dump(sorted_items)
 
 class TaskFollowersResponseSchema(Schema):
     id = fields.Int()
@@ -54,7 +62,11 @@ class TaskFollowersResponseSchema(Schema):
 
 class TaskRelationResponseSchema(Schema):
     id = fields.Int()
-    related = fields.Nested(TaskSummarySchema, many=True, attribute="all_related")
+    related = fields.Method("get_related")
+
+    def get_related(self, obj):
+        sorted_items = _sort_related_by_id(obj)
+        return TaskSummarySchema(many=True).dump(sorted_items)
 
 class TaskResponseSchemaForAdmin(Schema):
     id = fields.Int()

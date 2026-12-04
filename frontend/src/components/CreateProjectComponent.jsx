@@ -1,6 +1,6 @@
 import {useEffect, useState, useRef} from "react";
 import {createProject, createProjectAttachment} from "../services/projectService.js";
-import BackIcon from "./icons/BackIcon.jsx";
+import MobileBackButtonComponent from "./MobileBackButtonComponent.jsx";
 
 function CreateProjectComponent({ onClose, onCreated, isMobile }) {
     const [projectData, setProjectData] = useState({
@@ -33,16 +33,6 @@ function CreateProjectComponent({ onClose, onCreated, isMobile }) {
 
         return () => document.removeEventListener('mousedown', handleClickOutside);
     }, [onClose]);
-
-    const renderMobileBackButton = () => {
-        if (!isMobile) return null;
-        return (
-            <button type="button" className="submenu-back-button"
-                onClick={onClose}>
-                <BackIcon size={iconSize} />
-            </button>
-        );
-    };
 
     const handleSubmit = async (e) => {
         e.preventDefault();
@@ -85,7 +75,7 @@ function CreateProjectComponent({ onClose, onCreated, isMobile }) {
         <div className={"create-form card"}>
             <form onSubmit={handleSubmit}>
                 <div className={"form-title"}>
-                    {renderMobileBackButton()}
+                    <MobileBackButtonComponent isMobile={isMobile} onClick={onClose}/>
                     <h4>New project</h4>
                 </div>
                 {errorMessage && (

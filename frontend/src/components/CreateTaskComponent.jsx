@@ -1,9 +1,9 @@
 import {useEffect, useState, useRef} from "react";
 import DatePickerComponent from "./DatePickerComponent.jsx";
 import {createTask, createTaskAttachment} from "../services/taskService.js";
-import BackIcon from "./icons/BackIcon.jsx";
 import {useAuth} from "../context/useAuth.js";
 import {useOutletContext} from "react-router-dom";
+import MobileBackButtonComponent from "./MobileBackButtonComponent.jsx";
 
 function CreateTaskComponent({ onClose, onCreated, isMobile }) {
     const {user} = useAuth();
@@ -47,16 +47,6 @@ function CreateTaskComponent({ onClose, onCreated, isMobile }) {
 
         return () => document.removeEventListener('mousedown', handleClickOutside);
     }, [onClose]);
-
-    const renderMobileBackButton = () => {
-        if (!isMobile) return null;
-        return (
-            <button type="button" className="submenu-back-button"
-                onClick={onClose}>
-                <BackIcon size={iconSize} />
-            </button>
-        );
-    };
 
     const handleCheckboxChange = (e) => {
         const isChecked = e.target.checked;
@@ -131,7 +121,7 @@ function CreateTaskComponent({ onClose, onCreated, isMobile }) {
         <div className={"create-form card"}>
             <form onSubmit={handleSubmit}>
                 <div className={"form-title"}>
-                    {renderMobileBackButton()}
+                    <MobileBackButtonComponent isMobile={isMobile} onClick={onClose}/>
                     <h4>New task</h4>
                 </div>
                 {errorMessage && (

@@ -3,11 +3,13 @@ import {createPortal} from "react-dom";
 import {useNavigate, useOutletContext, useParams, Link} from "react-router-dom";
 import {useAuth} from "../context/useAuth.js";
 import {getTask, getDeletedTask, deleteTask, restoreTask, createRelation, deleteRelation} from "../services/taskService.js";
-import BackIcon from "../components/icons/BackIcon.jsx";
 import TaskEditComponent from "../components/TaskEditComponent.jsx";
 import TaskViewComponent from "../components/TaskViewComponent.jsx";
 import CreateTaskComponent from "../components/CreateTaskComponent.jsx";
 import UserAvatarComponent from "../components/UserAvatarComponent.jsx";
+import {canEditTask, isAdmin} from "../utils/permissions.js";
+import MobileBackButtonComponent from "../components/MobileBackButtonComponent.jsx";
+import DeleteIcon from "../components/icons/DeleteIcon.jsx";
 
 function Task ({}) {
     const APP_URL = import.meta.env.VITE_APP_URL;
@@ -22,7 +24,6 @@ function Task ({}) {
     const [error, setError] = useState(null);
     const [relationError, setRelationError] = useState(null);
 
-
     const [task, setTask] = useState(null);
     const [deletedTask, setDeletedTask] = useState(false);
     const [showDeleteModal, setShowDeleteModal] = useState(false);
@@ -33,6 +34,9 @@ function Task ({}) {
     const [showRelationSubmenu, setShowRelationSubmenu] = useState(false);
     const [relationUrl, setRelationUrl] = useState("");
     const [relationInputError, setRelationInputError] = useState("");
+
+    const [relationToRemove, setRelationToRemove] = useState(null);
+    const [isRemovingRelation, setIsRemovingRelation] = useState(false);
 
     const [isDeleting, setIsDeleting] = useState(false);
     const [isRestoring, setIsRestoring] = useState(false);
@@ -157,6 +161,22 @@ function Task ({}) {
         }
     };
 
+    const handleRemoveRelation = async () => {
+        if (!relationToRemove) return;
+        try {
+            setIsRemovingRelation(true);
+            setRelationError(null);
+            await deleteRelation(task.id, relationToRemove.id);
+            setRelationToRemove(null);
+            await syncUpdates();
+        } catch (err) {
+            setRelationToRemove(null);
+            setRelationError(err.response?.data?.error || "Failed to remove relation.");
+        } finally {
+            setIsRemovingRelation(false);
+        }
+    };
+
     const handleOpenRelationModal = () => {
         setShowRelationSubmenu(false);
         setRelationInputError("");
@@ -188,27 +208,8 @@ function Task ({}) {
     if (error) return <div className="error-message"><p className={"error"}>{error}</p></div>;
     if (!task) return <div>Task not found.</div>;
 
-    const canEdit = Boolean(
-        user && !deletedTask &&
-        (
-            task?.createdBy?.id === user.id ||
-            task?.assignedTo?.id === user.id ||
-            user.roleId === 1
-        )
-    );
-
-    const isAllowedDelete = Boolean(
-        user && !deletedTask &&
-        (
-            task?.createdBy?.id === user.id ||
-            task?.assignedTo?.id === user.id ||
-            user.roleId === 1
-        )
-    );
-
-    const isAllowedRestore = Boolean(
-        user && deletedTask && user.roleId === 1
-    );
+    const canEdit = !deletedTask && canEditTask(user, task);
+    const isAllowedRestore = deletedTask && isAdmin(user);
 
     const createdByDiv = (
         <>
@@ -224,7 +225,7 @@ function Task ({}) {
 
     const followersDiv = (
         <>
-            <div className={"task-info-box"}>
+            <div className={"task-info-box followers-div"}>
                 <p>Followed by:</p>
                 <div className="followers-list">
                     {task?.followers?.map(follower => {
@@ -245,11 +246,23 @@ function Task ({}) {
         <>
             <div className={"task-info-box"}>
                 <p>Related tasks:</p>
-                <div>
+                <div id={"related-tasks-div"}>
                     {task?.related?.map(relatedTask => (
-                        <Link to={`/tasks/${relatedTask.id}`} key={relatedTask.id}>
-                            - {relatedTask.title}
-                        </Link>
+                        <div key={relatedTask.id} className="related-task-item">
+                            {canEdit && (
+                              <button
+                                type="button"
+                                className="remove-relation-button"
+                                onClick={() => setRelationToRemove(relatedTask)}
+                              >
+                                <DeleteIcon size={28} />
+                              </button>
+                            )}
+                            <Link to={`/tasks/${relatedTask.id}`}>
+                                {relatedTask.title}
+                            </Link>
+
+                          </div>
                     ))}
                 </div>
 
@@ -257,25 +270,11 @@ function Task ({}) {
         </>
     );
 
-    const renderMobileBackButton = () => {
-        if (!isMobile) return null;
-        return (
-            <button type="button" className="submenu-back-button"
-                onClick={() => navigate(-1) || navigate("/")}>
-                <BackIcon size={iconSize} />
-            </button>
-        );
-    };
-
-    const renderMobileSubmenuBackButton = () => {
-        if (!isMobile) return null;
-        return (
-            <button type="button" className="submenu-back-button"
-                onClick={() => setShowRelationSubmenu(false)}>
-                <BackIcon size={iconSize} />
-            </button>
-        );
-    };
+    const renderMobileBackButton = () => (
+        <MobileBackButtonComponent isMobile={isMobile}
+            onClick={() => navigate(-1) || navigate("/")}
+        />
+    );
 
     const selectedStatus = statuses.find(s => s.id === task.statusId);
     const selectedPriority = priorities.find(p => p.id === task.priority?.id);
@@ -283,7 +282,9 @@ function Task ({}) {
 
     const relationOptionsContent = (
         <div className="relation-options card" onClick={(e) => e.stopPropagation()}>
-            {renderMobileSubmenuBackButton()}
+            <MobileBackButtonComponent isMobile={isMobile}
+                onClick={() => setShowRelationSubmenu(false)}
+            />
             <button type="button" className="relation-option"
                 onClick={handleCreateNewTaskOption}
             >
@@ -318,9 +319,10 @@ function Task ({}) {
                 <div className={"task-info-header"}>
                     <h4>Info</h4>
                 </div>
-                {user.roleId === 1 && (
+                {isAdmin(user) && (
                     <div className={"task-info-box"}>
-                        <p>Task ID: {task.id}</p>
+                        <p>Task ID:</p>
+                        <p>{task.id}</p>
                     </div>
                 )}
                 {task?.assignedTo?.id !== task?.createdBy?.id ? createdByDiv : ""}
@@ -329,6 +331,7 @@ function Task ({}) {
                     <p>{new Date(task.createdAt).toLocaleDateString("en-GB").replaceAll("/", ".").concat(".")}</p>
                 </div>
                 {task?.related?.length > 0 ? relatedToDiv : ""}
+                {task?.followers?.length > 0 ? followersDiv : ""}
                 <div className={`task-info-box relation-container ${showRelationSubmenu ? "open" : ""}`} ref={submenuRef}>
                     <button type="button" className="create-relation-button"
                             onClick={() => setShowRelationSubmenu(prev => !prev)}
@@ -345,8 +348,7 @@ function Task ({}) {
                         )
                     )}
                 </div>
-                {task?.followers?.length > 0 ? followersDiv : ""}
-                {isAllowedDelete && (
+                {canEdit && (
                     <div className={"task-info-box"}>
                         <button type="button" className="delete-task-button"
                             onClick={() => setShowDeleteModal(true)}
@@ -415,6 +417,29 @@ function Task ({}) {
                 </div>
             </div>,
             document.getElementById("content") || document.body
+        )}
+
+        {relationToRemove && createPortal(
+            <div className="confirmation-overlay">
+                <div className="confirmation-div">
+                    <p>Are you sure you want to remove the relation to "{relationToRemove.title}"?</p>
+                    <div className="confirmation-actions">
+                        <button type="button" className="positive"
+                            onClick={handleRemoveRelation}
+                            disabled={isRemovingRelation}
+                        >
+                            {isRemovingRelation ? "Removing..." : "Yes"}
+                        </button>
+                        <button type="button" className="negative"
+                            onClick={() => setRelationToRemove(null)}
+                            disabled={isRemovingRelation}
+                        >
+                            No
+                        </button>
+                    </div>
+                </div>
+          </div>,
+          document.getElementById("content") || document.body
         )}
 
         {showRestoreModal && createPortal(

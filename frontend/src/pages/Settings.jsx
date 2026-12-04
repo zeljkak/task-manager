@@ -9,12 +9,12 @@ import ManageUsersComponent from "../components/ManageUsersComponent.jsx";
 import ActivityLogsComponent from "../components/ActivityLogsComponent.jsx"
 import {useTheme} from "../context/ThemeContext.jsx";
 import ThemeIcon from "../components/icons/ThemeIcon.jsx";
+import { isAdmin } from "../utils/permissions.js";
 
 export default function Settings() {
   const navigate = useNavigate();
   const { user, logoutUser } = useAuth();
   const { theme, toggleTheme } = useTheme();
-  const isAdmin = user.roleId === 1;
   const {isMobile} = useOutletContext();
   
   const [loading, setLoading] = useState(false);
@@ -91,7 +91,7 @@ export default function Settings() {
           Deactivate Account
         </button>
 
-        {isAdmin && (
+        {isAdmin(user) && (
             !showUsers ? (
               <button onClick={handleManageUsersClick}>
                 Manage Users
@@ -101,7 +101,7 @@ export default function Settings() {
             )
         )}
 
-        {isAdmin && (
+        {isAdmin(user) && (
             !showLogs ? (
               <button onClick={handleActivityLogsClick}>
                 Activity Logs

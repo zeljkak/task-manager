@@ -1,14 +1,14 @@
 import { useState, useRef, useEffect } from "react";
-import { createPortal } from "react-dom";
-import { isFileAllowed } from "../utils/fileValidation.js";
 import { createTaskAttachment, updateTask } from "../services/taskService.js";
-import { deleteAttachment } from "../services/attachmentService.js";
 import TaskCommentsComponent from "./TaskCommentsComponent.jsx";
 import FollowTaskComponent from "./FollowTaskComponent.jsx";
 import DatePickerComponent from "./DatePickerComponent.jsx";
 import URLComponent, { formatLinksWithNewLines } from "./URLComponent.jsx";
 import AttachmentIcon from "./icons/AttachmentIcon.jsx";
-import DeleteIcon from "./icons/DeleteIcon.jsx";
+import { ATTACHMENT_ACCEPT, uploadAttachments, removeAttachment } from "../utils/attachmentActions.js";
+import { useScrollErrorIntoView } from "../utils/scrollHelpers.js";
+import { useEditableDescription } from "../utils/useEditableDescription.js";
+import AttachmentChipComponent from "./AttachmentChipComponent.jsx";
 
 function TaskEditComponent({ task, renderMobileBackButton, iconSize, user,
     syncUpdates, users = [], statuses = [],
@@ -38,14 +38,18 @@ function TaskEditComponent({ task, renderMobileBackButton, iconSize, user,
     const debounceTimeoutRef = useRef(null);
     const lastValidTitleRef = useRef(task?.title || "");
 
-    const [isEditingDescription, setIsEditingDescription] = useState(false);
-    const descriptionTextareaRef = useRef(null);
+    const {
+        isEditingDescription,
+        setIsEditingDescription,
+        descriptionTextareaRef,
+        descriptionPreviewRef,
+        handleDescriptionPreviewClick,
+        resizeDescription,
+    } = useEditableDescription(taskData.description);
 
-    useEffect(() => {
-        if (isEditingDescription && descriptionTextareaRef.current) {
-            descriptionTextareaRef.current.focus();
-        }
-    }, [isEditingDescription]);
+    useScrollErrorIntoView(titleError, titleErrorRef);
+    useScrollErrorIntoView(relationError, relationErrorRef);
+    useScrollErrorIntoView(attachmentError, attachmentErrorRef);
 
     useEffect(() => {
         setTaskData({
@@ -72,30 +76,6 @@ function TaskEditComponent({ task, renderMobileBackButton, iconSize, user,
             }
         };
     }, []);
-
-    useEffect(() => {
-        if (titleError && titleErrorRef.current) {
-            requestAnimationFrame(() => {
-                titleErrorRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
-            });
-        }
-    }, [titleError]);
-
-    useEffect(() => {
-        if (relationError && relationErrorRef.current) {
-            requestAnimationFrame(() => {
-                relationErrorRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
-            });
-        }
-    }, [relationError]);
-
-    useEffect(() => {
-        if (attachmentError && attachmentErrorRef.current) {
-            requestAnimationFrame(() => {
-                attachmentErrorRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
-            });
-        }
-    }, [attachmentError]);
 
     const handleCheckboxChange = async (e) => {
         const isChecked = e.target.checked;
@@ -198,44 +178,18 @@ function TaskEditComponent({ task, renderMobileBackButton, iconSize, user,
         }
 
         if (name === "attachments") {
-            const fileList = [...files];
-            if (fileList.length === 0) return;
-
-            const MAX_SIZE = 10 * 1024 * 1024;
-            const oversizedFile = fileList.find(file => file.size > MAX_SIZE);
-            const invalidFile = fileList.find(file => !isFileAllowed(file));
-
-            if (invalidFile) {
-                setAttachmentError(`"${invalidFile.name}" has an invalid file type.`);
-                setTimeout(() => setAttachmentError(""), 4000);
-                e.target.value = "";
-                return;
-            }
-
-            if (oversizedFile) {
-                setAttachmentError(`"${oversizedFile.name}" exceeds the 10 MB limit.`);
-                setTimeout(() => setAttachmentError(""), 4000);
-                e.target.value = ""; // Reset input
-                return;
-            }
-
-            try {
-                const attachmentData = new FormData();
-                fileList.forEach(file => {
-                    attachmentData.append("file", file);
-                });
-
-                await createTaskAttachment(task.id, attachmentData);
-                setAttachmentError("");
-                await syncUpdates();
-            } catch (error) {
-                console.error("Failed to upload attachments: ", error);
-                const serverError = error.response?.data?.message || error.response?.data?.error || "Failed to upload file.";
-                setAttachmentError(serverError);
-                setTimeout(() => setAttachmentError(""), 4000);
-            } finally {
-                e.target.value = ""; // Reset input so re-selecting same file works
-            }
+            await uploadAttachments({
+                files,
+                inputElement: e.target,
+                uploadFn: (attachmentData) => createTaskAttachment(task.id, attachmentData),
+                onSuccess: syncUpdates,
+                onError: (message) => {
+                    setAttachmentError(message);
+                    if (message) {
+                        setTimeout(() => setAttachmentError(""), 4000);
+                    }
+                },
+            });
             return;
         }
 
@@ -250,6 +204,10 @@ function TaskEditComponent({ task, renderMobileBackButton, iconSize, user,
         };
 
         setTaskData(updatedTaskData);
+
+        if (name === "description") {
+            resizeDescription();
+        }
 
         if (name === "title" || name === "description") {
             if (debounceTimeoutRef.current) {
@@ -267,12 +225,7 @@ function TaskEditComponent({ task, renderMobileBackButton, iconSize, user,
     };
 
     const handleAttachmentDelete = async (attachmentId) => {
-        try {
-            await deleteAttachment(attachmentId);
-            await syncUpdates();
-        } catch (error) {
-            console.error("Failed to delete attachment: ", error);
-        }
+        await removeAttachment(attachmentId, syncUpdates);
     };
 
     return (
@@ -307,8 +260,8 @@ function TaskEditComponent({ task, renderMobileBackButton, iconSize, user,
                                 value={taskData.description} onChange={handleChange} onBlur={handleBlur}
                             />
                         ) : (
-                            <div className=" description-preview"
-                                onClick={() => setIsEditingDescription(true)}
+                            <div ref={descriptionPreviewRef} className=" description-preview"
+                                onClick={handleDescriptionPreviewClick}
                             >
                                 <URLComponent text={taskData.description} placeholder={"Enter description"} />
                             </div>
@@ -419,71 +372,24 @@ function TaskEditComponent({ task, renderMobileBackButton, iconSize, user,
                                 <AttachmentIcon size={iconSize} />
                             </label>
                             <input type="file" name="attachments" className="attachment-input"
-                                accept=".png,.jpg,.jpeg,.gif,.svg,.webp,.pdf,.docx,.txt,.csv,.xlsx,.xls,.pptx"
-                                id={`task-${task.id}-attachment`} multiple onChange={handleChange}
+                                accept={ATTACHMENT_ACCEPT} onChange={handleChange}
+                                id={`task-${task.id}-attachment`} multiple
                             />
                         </div>
                         {task?.attachments && task?.attachments.length > 0 && (
                             <div className="listed-attachments">
-                                {task.attachments.map((file) => {
-                                    const isAuthor = Boolean(
-                                        user?.id && (
-                                            file.createdBy?.id === user.id
-                                        )
-                                    );
-                                    return (
-                                        <div key={file.id} className="attachment-chip">
-                                            {isAuthor ? (
-                                                deletingAttachmentId === file.id ? (
-                                                    createPortal(
-                                                        <div className="confirmation-overlay">
-                                                            <div className="confirmation-div">
-                                                                <p>
-                                                                    Delete <a href={file.fileUrl} target="_blank"
-                                                                              rel="noopener noreferrer"
-                                                                              className="file-name">{file.fileName}</a>?
-                                                                </p>
-                                                                <div className="confirmation-actions">
-                                                                    <button type="button" className="positive"
-                                                                            onClick={() => {
-                                                                                handleAttachmentDelete(file.id);
-                                                                                setDeletingAttachmentId(null);
-                                                                            }}>
-                                                                        Yes
-                                                                    </button>
-                                                                    <button type="button" className="negative"
-                                                                            onClick={() => setDeletingAttachmentId(null)}>
-                                                                        No
-                                                                    </button>
-                                                                </div>
-                                                            </div>
-                                                        </div>,
-                                                        document.getElementById("content") || document.body
-                                                    )
-                                                ) : (
-                                                    <>
-                                                        <button type="button"
-                                                                onClick={() => setDeletingAttachmentId(file.id)}>
-                                                            <DeleteIcon size={iconSize}/>
-                                                        </button>
-                                                        <a href={file.fileUrl} target="_blank" rel="noopener noreferrer"
-                                                           className="file-name">
-                                                            {file.fileName}
-                                                        </a>
-                                                    </>
-                                                )
-                                            ) : (
-                                                <>
-                                                    <span className={"attachment-icon-wrapper"}><AttachmentIcon size={iconSize}/></span>
-                                                    <a href={file.fileUrl} target="_blank" rel="noopener noreferrer"
-                                                       className="file-name">
-                                                        {file.fileName}
-                                                    </a>
-                                                </>
-                                            )}
-                                        </div>
-                                    );
-                                })}
+                                {task.attachments.map((file) => (
+                                    <AttachmentChipComponent key={file.id} file={file}
+                                        user={user} iconSize={iconSize}
+                                        isConfirmingDelete={deletingAttachmentId === file.id}
+                                        onRequestDelete={(id) => setDeletingAttachmentId(id)}
+                                        onConfirmDelete={async (id) => {
+                                            await handleAttachmentDelete(id);
+                                            setDeletingAttachmentId(null);
+                                        }}
+                                        onCancelDelete={() => setDeletingAttachmentId(null)}
+                                    />
+                                ))}
                             </div>
                         )}
                         {attachmentError && (

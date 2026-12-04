@@ -1,15 +1,21 @@
-import { useEffect, useRef, useState } from "react";
+import { useRef } from "react";
 import DatePickerComponent from "./DatePickerComponent.jsx";
-import BackIcon from "./icons/BackIcon.jsx";
 import CreateButtonComponent from "./CreateButtonComponent.jsx";
+import { useFilterMenu } from "../utils/useFilterMenu.js";
+import MobileBackButtonComponent from "./MobileBackButtonComponent.jsx";
 
 function ProjectFilterComponent({ filters = {}, onFilterChange,
-  onClearAll, options = {}, isMobile, buttonOnCreated, canEdit}) {
+  onClearAll, options = {}, isMobile, buttonOnCreated, canEdit }) {
 
   const { users = [] } = options;
 
-  const [isMainOpen, setIsMainOpen] = useState(false);
-  const [activeSubMenu, setActiveSubMenu] = useState(null);
+  const {
+    isMainOpen,
+    activeSubMenu,
+    toggleMainFilter,
+    toggleSubMenu,
+    closeSubMenu,
+  } = useFilterMenu();
 
   const filterRef = useRef(null);
 
@@ -18,38 +24,12 @@ function ProjectFilterComponent({ filters = {}, onFilterChange,
 
   const iconSize = isMobile ? 34 : 24;
 
-  useEffect(() => {
-    function handleClickOutside(event) {
-      const clickedInsideMenu = event.target.closest('.filter-options');
-      const clickedFilterButton = event.target.closest('.filter-button');
-
-      if (!clickedInsideMenu && !clickedFilterButton) {
-        setIsMainOpen(false);
-        setActiveSubMenu(null);
-      }
-    }
-    document.addEventListener('mousedown', handleClickOutside);
-    return () => document.removeEventListener('mousedown', handleClickOutside);
-  }, []);
-
-  const toggleMainFilter = () => {
-    setIsMainOpen(!isMainOpen);
-    if (isMainOpen) setActiveSubMenu(null);
-  };
-
-  const toggleSubMenu = (menuName) => {
-    setActiveSubMenu(activeSubMenu === menuName ? null : menuName);
-  };
-
-  const renderMobileBackButton = () => {
-    if (!isMobile) return null;
-    return (
-      <button type="button" className="submenu-back-button"
-        onClick={() => setActiveSubMenu(null)}>
-        <BackIcon size={iconSize} />
-      </button>
-    );
-  };
+  const hasActiveFilters = Boolean(
+    filters.projectText ||
+    filters.createdById ||
+    filters.createdBefore ||
+    filters.createdAfter
+  );
 
   const filterOptionsContent = (
     <div className="filter-options card">
@@ -59,16 +39,16 @@ function ProjectFilterComponent({ filters = {}, onFilterChange,
           Creator
         </button>
         <div className="created-by-options">
-          {renderMobileBackButton()}
+          <MobileBackButtonComponent isMobile={isMobile} onClick={closeSubMenu}/>
           <button type="button" className="created-by-option no-option"
             onClick={() => onFilterChange({ createdById: "" })}>
             Clear
           </button>
-          {users.map(user => (
-            <button key={user.id} type="button"
-              className={user.id === filters.createdById ? "created-by-option active" : "created-by-option"}
-              onClick={() => onFilterChange({ createdById: user.id })}>
-              {user.firstName} {user.lastName}
+          {users.map(u => (
+            <button key={u.id} type="button"
+              className={u.id === filters.createdById ? "created-by-option active" : "created-by-option"}
+              onClick={() => onFilterChange({ createdById: u.id })}>
+              {u.firstName} {u.lastName}
             </button>
           ))}
         </div>
@@ -80,7 +60,7 @@ function ProjectFilterComponent({ filters = {}, onFilterChange,
           Created
         </button>
         <div className="created-date-options">
-          {renderMobileBackButton()}
+          <MobileBackButtonComponent isMobile={isMobile} onClick={closeSubMenu}/>
           <button type="button" className="created-date-option no-option"
             onClick={() => onFilterChange({ createdBefore: "", createdAfter: "" })}>
             Clear
@@ -122,8 +102,8 @@ function ProjectFilterComponent({ filters = {}, onFilterChange,
         />
 
         <div className="clear-all-container">
-          <button type="button" className="clear-filter"
-            onClick={onClearAll}>
+          <button type="button" onClick={onClearAll}
+            className={`clear-filter ${!hasActiveFilters ? "no-filters" : ""}`}>
             Clear All
           </button>
         </div>

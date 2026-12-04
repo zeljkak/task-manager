@@ -1,14 +1,14 @@
 import { useState, useRef, useEffect } from "react";
-import { createPortal } from "react-dom";
-import { isFileAllowed } from "../utils/fileValidation.js";
 import { createProjectAttachment, updateProject, archiveProject, unarchiveProject } from "../services/projectService.js";
-import { deleteAttachment } from "../services/attachmentService.js";
 import AttachmentIcon from "../components/icons/AttachmentIcon.jsx";
-import DeleteIcon from "../components/icons/DeleteIcon.jsx";
 import URLComponent, { formatLinksWithNewLines } from "./URLComponent.jsx";
+import AttachmentChipComponent from "./AttachmentChipComponent.jsx";
+import { ATTACHMENT_ACCEPT, uploadAttachments, removeAttachment } from "../utils/attachmentActions.js";
+import { useScrollErrorIntoView } from "../utils/scrollHelpers.js";
+import { useEditableDescription } from "../utils/useEditableDescription.js";
 
 function ProjectEditComponent({ project, renderMobileBackButton,
-    iconSize, user, syncUpdates}) {
+    iconSize, user, syncUpdates }) {
 
     const [titleError, setTitleError] = useState("");
     const [attachmentError, setAttachmentError] = useState("");
@@ -26,14 +26,17 @@ function ProjectEditComponent({ project, renderMobileBackButton,
     const debounceTimeoutRef = useRef(null);
     const lastValidTitleRef = useRef(project?.projectName || "");
 
-    const [isEditingDescription, setIsEditingDescription] = useState(false);
-    const descriptionTextareaRef = useRef(null);
+    const {
+        isEditingDescription,
+        setIsEditingDescription,
+        descriptionTextareaRef,
+        descriptionPreviewRef,
+        handleDescriptionPreviewClick,
+        resizeDescription,
+    } = useEditableDescription(projectData.projectDescription);
 
-    useEffect(() => {
-        if (isEditingDescription && descriptionTextareaRef.current) {
-            descriptionTextareaRef.current.focus();
-        }
-    }, [isEditingDescription]);
+    useScrollErrorIntoView(titleError, titleErrorRef);
+    useScrollErrorIntoView(attachmentError, attachmentErrorRef);
 
     useEffect(() => {
         setProjectData({
@@ -51,22 +54,6 @@ function ProjectEditComponent({ project, renderMobileBackButton,
             }
         };
     }, []);
-
-    useEffect(() => {
-        if (titleError && titleErrorRef.current) {
-            requestAnimationFrame(() => {
-                titleErrorRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
-            });
-        }
-    }, [titleError]);
-
-    useEffect(() => {
-        if (attachmentError && attachmentErrorRef.current) {
-            requestAnimationFrame(() => {
-                attachmentErrorRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
-            });
-        }
-    }, [attachmentError]);
 
     const submitProjectUpdate = async (updatedProjectData) => {
         try {
@@ -149,44 +136,18 @@ function ProjectEditComponent({ project, renderMobileBackButton,
         }
 
         if (name === "attachments") {
-            const fileList = [...files];
-            if (fileList.length === 0) return;
-
-            const MAX_SIZE = 10 * 1024 * 1024;
-            const oversizedFile = fileList.find(file => file.size > MAX_SIZE);
-            const invalidFile = fileList.find(file => !isFileAllowed(file));
-
-            if (invalidFile) {
-                setAttachmentError(`"${invalidFile.name}" has an invalid file type.`);
-                setTimeout(() => setAttachmentError(""), 4000);
-                e.target.value = "";
-                return;
-            }
-
-            if (oversizedFile) {
-                setAttachmentError(`"${oversizedFile.name}" exceeds the 10 MB limit.`);
-                setTimeout(() => setAttachmentError(""), 4000);
-                e.target.value = ""; // Reset input
-                return;
-            }
-
-            try {
-                const attachmentData = new FormData();
-                fileList.forEach(file => {
-                    attachmentData.append("file", file);
-                });
-
-                await createProjectAttachment(project.id, attachmentData);
-                setAttachmentError("");
-                await syncUpdates();
-            } catch (error) {
-                console.error("Failed to upload attachments: ", error);
-                const serverError = error.response?.data?.message || error.response?.data?.error || "Failed to upload file.";
-                setAttachmentError(serverError);
-                setTimeout(() => setAttachmentError(""), 4000);
-            } finally {
-                e.target.value = ""; // Reset input so re-selecting same file works
-            }
+            await uploadAttachments({
+                files,
+                inputElement: e.target,
+                uploadFn: (attachmentData) => createProjectAttachment(project.id, attachmentData),
+                onSuccess: syncUpdates,
+                onError: (message) => {
+                    setAttachmentError(message);
+                    if (message) {
+                        setTimeout(() => setAttachmentError(""), 4000);
+                    }
+                },
+            });
             return;
         }
 
@@ -201,6 +162,10 @@ function ProjectEditComponent({ project, renderMobileBackButton,
         };
 
         setProjectData(updatedProjectData);
+
+        if (name === "projectDescription") {
+            resizeDescription();
+        }
 
         if (name === "projectName" || name === "projectDescription") {
             if (debounceTimeoutRef.current) {
@@ -218,12 +183,7 @@ function ProjectEditComponent({ project, renderMobileBackButton,
     };
 
     const handleAttachmentDelete = async (attachmentId) => {
-        try {
-            await deleteAttachment(attachmentId);
-            await syncUpdates();
-        } catch (error) {
-            console.error("Failed to delete attachment: ", error);
-        }
+        await removeAttachment(attachmentId, syncUpdates);
     };
 
     return (
@@ -246,13 +206,12 @@ function ProjectEditComponent({ project, renderMobileBackButton,
                     <div className="form-element">
                         {isEditingDescription ? (
                             <textarea ref={descriptionTextareaRef} name="projectDescription"
-                                className="inline-form-element" placeholder="Enter description"
+                                placeholder="Enter description" onBlur={handleBlur}
                                 value={projectData.projectDescription} onChange={handleChange}
-                                onBlur={handleBlur}
                             />
                         ) : (
-                            <div className="description-preview"
-                                onClick={() => setIsEditingDescription(true)}
+                            <div ref={descriptionPreviewRef} className="description-preview"
+                                onClick={handleDescriptionPreviewClick}
                             >
                                 <URLComponent text={projectData.projectDescription} placeholder={"Enter description"} />
                             </div>
@@ -276,71 +235,24 @@ function ProjectEditComponent({ project, renderMobileBackButton,
                                 <AttachmentIcon size={iconSize} />
                             </label>
                             <input type="file" name="attachments" className="attachment-input"
-                                accept=".png,.jpg,.jpeg,.gif,.svg,.webp,.pdf,.docx,.txt,.csv,.xlsx,.xls,.pptx"
-                                id={`project-${project.id}-attachment`} multiple onChange={handleChange}
+                                accept={ATTACHMENT_ACCEPT} onChange={handleChange}
+                                id={`project-${project.id}-attachment`} multiple
                             />
                         </div>
                         {project?.attachments && project?.attachments.length > 0 && (
                             <div className="listed-attachments">
-                                {project.attachments.map((file) => {
-                                    const isAuthor = Boolean(
-                                        user?.id && (
-                                            file.createdBy?.id === user.id
-                                        )
-                                    );
-                                    return (
-                                        <div key={file.id} className="attachment-chip">
-                                            {isAuthor ? (
-                                                deletingAttachmentId === file.id ? (
-                                                    createPortal(
-                                                        <div className="confirmation-overlay">
-                                                            <div className="confirmation-div">
-                                                                <p>
-                                                                    Delete <a href={file.fileUrl} target="_blank"
-                                                                              rel="noopener noreferrer"
-                                                                              className="file-name">{file.fileName}</a>?
-                                                                </p>
-                                                                <div className="confirmation-actions">
-                                                                    <button type="button" className="positive"
-                                                                            onClick={() => {
-                                                                                handleAttachmentDelete(file.id);
-                                                                                setDeletingAttachmentId(null);
-                                                                            }}>
-                                                                        Yes
-                                                                    </button>
-                                                                    <button type="button" className="negative"
-                                                                            onClick={() => setDeletingAttachmentId(null)}>
-                                                                        No
-                                                                    </button>
-                                                                </div>
-                                                            </div>
-                                                        </div>,
-                                                        document.getElementById("content") || document.body
-                                                    )
-                                                ) : (
-                                                    <>
-                                                        <button type="button"
-                                                                onClick={() => setDeletingAttachmentId(file.id)}>
-                                                            <DeleteIcon size={iconSize}/>
-                                                        </button>
-                                                        <a href={file.fileUrl} target="_blank" rel="noopener noreferrer"
-                                                           className="file-name">
-                                                            {file.fileName}
-                                                        </a>
-                                                    </>
-                                                )
-                                            ) : (
-                                                <>
-                                                    <span className={"attachment-icon-wrapper"}><AttachmentIcon size={iconSize}/></span>
-                                                    <a href={file.fileUrl} target="_blank" rel="noopener noreferrer"
-                                                       className="file-name">
-                                                        {file.fileName}
-                                                    </a>
-                                                </>
-                                            )}
-                                        </div>
-                                    );
-                                })}
+                                {project.attachments.map((file) => (
+                                    <AttachmentChipComponent key={file.id} file={file}
+                                        user={user} iconSize={iconSize}
+                                        isConfirmingDelete={deletingAttachmentId === file.id}
+                                        onRequestDelete={(id) => setDeletingAttachmentId(id)}
+                                        onConfirmDelete={async (id) => {
+                                            await handleAttachmentDelete(id);
+                                            setDeletingAttachmentId(null);
+                                        }}
+                                        onCancelDelete={() => setDeletingAttachmentId(null)}
+                                    />
+                                ))}
                             </div>
                         )}
                         {attachmentError && (
