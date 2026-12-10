@@ -10,8 +10,8 @@ function ProjectData({ project, canEdit, isMobile, size }) {
 
     return (
         <div className={"project-data"}>
-            <p className={"project-description"}>Description:</p>
-            <div className={canEdit ? "project-description-editable" : "project-description-readonly"}>
+            <p>Description:</p>
+            <div className={"project-description"}>
                 <URLComponent text={formattedDescription} placeholder="No description provided" />
             </div>
             <br />

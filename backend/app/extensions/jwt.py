@@ -1,4 +1,4 @@
-from flask import jsonify
+from flask import jsonify, request, has_request_context
 from flask_jwt_extended import JWTManager
 from backend.app.extensions.token_blocklist import is_jti_blocklisted
 
@@ -13,9 +13,14 @@ def configure_jwt(jwt_manager: JWTManager) -> None:
 
         jti = jwt_payload.get("jti")
         token_type = jwt_payload.get("type")
+        is_refresh_endpoint = (
+            token_type == "refresh"
+            and has_request_context()
+            and request.path.endswith("/auth/refresh")
+        )
 
-        # check explicitly revoked JTI (used for single-use refresh token rotation)
-        if jti and is_jti_blocklisted(str(jti)):
+        # allow 30s grace window on /auth/refresh for stalled-response recovery
+        if jti and is_jti_blocklisted(str(jti), allow_grace=is_refresh_endpoint):
             return True
 
         # skip token_version check for refresh tokens

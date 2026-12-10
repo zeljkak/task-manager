@@ -2,6 +2,8 @@ import axios from "axios";
 import { getCsrfAccess, getCsrfRefresh, setCsrfTokens, clearCsrfTokens, rehydrateCsrfFromStorage } from "./csrfStore.js";
 
 const API_URL = import.meta.env.VITE_API_URL;
+const REFRESH_TIMEOUT_MS = 6000;
+const STALL_RECOVERY_DELAY_MS = 1500;
 
 const api = axios.create({
     baseURL: API_URL,
@@ -47,14 +49,13 @@ export const softLogout = async (reason) => {
     clearCsrfTokens();
 
     try {
-        await axios.post(`${API_URL}/auth/clear-cookies`, {}, { withCredentials: true });
+        await axios.post(`${API_URL}/auth/clear-cookies`, {}, { withCredentials: true, timeout: 5000 });
     } catch (e) {
         console.log("Failed to clear cookies during soft logout", e);
     }
 
     // notify all other open tabs to log out instantly
     localStorage.setItem("app_logout_event", Date.now().toString());
-
     window.dispatchEvent(new Event("auth:logout"));
 
     if (window.location.pathname !== "/login") {
@@ -64,6 +65,10 @@ export const softLogout = async (reason) => {
 
 // helper function to delay execution (wait)
 const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+const isStalledOrTransportError = (err) => {
+    return !err?.response || err?.code === "ECONNABORTED";
+};
 
 const REFRESH_LOCK_KEY = "refresh_lock";
 const LOCK_TIMEOUT_MS = 5000;
@@ -112,9 +117,21 @@ const executeRefresh = async () => {
             throw err;
         }
 
-        await api.post("/auth/refresh");
-        rehydrateCsrfFromStorage();
-        return { ok: true };
+        try {
+            await api.post("/auth/refresh", {}, { timeout: REFRESH_TIMEOUT_MS });
+            rehydrateCsrfFromStorage();
+            return { ok: true };
+        } catch (firstErr) {
+            if (!isStalledOrTransportError(firstErr)) {
+                throw firstErr;
+            }
+
+            await delay(STALL_RECOVERY_DELAY_MS);
+            rehydrateCsrfFromStorage();
+            await api.post("/auth/refresh", {}, { timeout: REFRESH_TIMEOUT_MS });
+            rehydrateCsrfFromStorage();
+            return { ok: true, recoveredAfterStall: true };
+        }
     } finally {
         releaseRefreshLock();
     }
@@ -153,7 +170,10 @@ const runTokenRefresh = async (originalRequest) => {
         await refreshSession({ logoutOnRevoked: false });
         return await api(originalRequest);
     } catch (refreshError) {
-        await softLogout("Refresh request failed");
+        const errorCode = refreshError?.response?.data?.error;
+        if (errorCode === "token_revoked" || refreshError?.code === "MISSING_REFRESH_CSRF") {
+            await softLogout(errorCode === "token_revoked" ? "Token Revoked during refresh" : "Missing refresh CSRF token");
+        }
         return Promise.reject(refreshError);
     }
 };
@@ -202,6 +222,11 @@ api.interceptors.response.use(
             return Promise.reject(error);
         }
 
+        // skip refresh attempt if the failed request WAS the refresh request itself
+        if (originalRequest.url?.includes("/auth/refresh")) {
+            return Promise.reject(error);
+        }
+
         // HANDLE NETWORK LOSS / SERVER UNREACHABLE (NO RESPONSE)
         if (!error.response) {
             originalRequest._networkRetryCount = originalRequest._networkRetryCount || 0;
@@ -223,11 +248,6 @@ api.interceptors.response.use(
         // if token was explicitly revoked (e.g. password reset), force logout without attempting refresh
         if (errorCode === "token_revoked") {
             await softLogout("Token Revoked");
-            return Promise.reject(error);
-        }
-
-        // skip refresh attempt if the failed request WAS the refresh request itself
-        if (originalRequest.url?.includes("/auth/refresh")) {
             return Promise.reject(error);
         }
 

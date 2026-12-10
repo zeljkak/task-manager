@@ -2,6 +2,7 @@ import { useState, useRef, useEffect } from "react";
 import { createProjectAttachment, updateProject, archiveProject, unarchiveProject } from "../services/projectService.js";
 import AttachmentIcon from "../components/icons/AttachmentIcon.jsx";
 import URLComponent, { formatLinksWithNewLines } from "./URLComponent.jsx";
+import DescriptionEditComponent from "./DescriptionEditComponent.jsx";
 import AttachmentChipComponent from "./AttachmentChipComponent.jsx";
 import { ATTACHMENT_ACCEPT, uploadAttachments, removeAttachment } from "../utils/attachmentActions.js";
 import { useScrollErrorIntoView } from "../utils/scrollHelpers.js";
@@ -16,6 +17,7 @@ function ProjectEditComponent({ project, renderMobileBackButton,
 
     const titleErrorRef = useRef(null);
     const attachmentErrorRef = useRef(null);
+    const isEditingDescriptionRef = useRef(false);
 
     const [projectData, setProjectData] = useState({
         projectName: project?.projectName || "",
@@ -32,18 +34,24 @@ function ProjectEditComponent({ project, renderMobileBackButton,
         descriptionTextareaRef,
         descriptionPreviewRef,
         handleDescriptionPreviewClick,
-        resizeDescription,
+        resizeDescriptionPreservingScroll,
     } = useEditableDescription(projectData.projectDescription);
 
     useScrollErrorIntoView(titleError, titleErrorRef);
     useScrollErrorIntoView(attachmentError, attachmentErrorRef);
 
     useEffect(() => {
-        setProjectData({
+        isEditingDescriptionRef.current = isEditingDescription;
+    }, [isEditingDescription]);
+
+    useEffect(() => {
+        setProjectData((prev) => ({
             projectName: project?.projectName || "",
-            projectDescription: project?.projectDescription || "",
+            projectDescription: isEditingDescriptionRef.current
+                ? prev.projectDescription
+                : (project?.projectDescription || ""),
             archived: Boolean(project?.archived),
-        });
+        }));
         lastValidTitleRef.current = project?.projectName || "";
     }, [project]);
 
@@ -65,6 +73,46 @@ function ProjectEditComponent({ project, renderMobileBackButton,
         } catch (error) {
             console.error("Failed to update project: ", error);
         }
+    };
+
+    const scheduleDescriptionSave = (formattedDescription) => {
+        if (debounceTimeoutRef.current) {
+            clearTimeout(debounceTimeoutRef.current);
+        }
+        debounceTimeoutRef.current = setTimeout(() => {
+            submitProjectUpdate({
+                ...projectData,
+                projectDescription: formattedDescription,
+            });
+        }, 1000);
+    };
+
+    const handleDescriptionChange = (eventOrText) => {
+        const rawValue = typeof eventOrText === "string"
+            ? eventOrText
+            : eventOrText.target.value;
+        const value = rawValue === "" ? null : rawValue;
+        const formattedValue = typeof value === "string"
+            ? formatLinksWithNewLines(value)
+            : value;
+
+        const updatedProjectData = {
+            ...projectData,
+            projectDescription: value,
+        };
+
+        setProjectData(updatedProjectData);
+        resizeDescriptionPreservingScroll();
+
+        if (debounceTimeoutRef.current) {
+            clearTimeout(debounceTimeoutRef.current);
+        }
+        debounceTimeoutRef.current = setTimeout(() => {
+            submitProjectUpdate({
+                ...updatedProjectData,
+                projectDescription: formattedValue,
+            });
+        }, 1000);
     };
 
     const handleBlur = (e) => {
@@ -164,7 +212,7 @@ function ProjectEditComponent({ project, renderMobileBackButton,
         setProjectData(updatedProjectData);
 
         if (name === "projectDescription") {
-            resizeDescription();
+            resizeDescriptionPreservingScroll();
         }
 
         if (name === "projectName" || name === "projectDescription") {
@@ -205,9 +253,14 @@ function ProjectEditComponent({ project, renderMobileBackButton,
                 <div className="form-input">
                     <div className="form-element">
                         {isEditingDescription ? (
-                            <textarea ref={descriptionTextareaRef} name="projectDescription"
-                                placeholder="Enter description" onBlur={handleBlur}
-                                value={projectData.projectDescription} onChange={handleChange}
+                            <DescriptionEditComponent onBlur={handleBlur}
+                                name="projectDescription" size={iconSize}
+                                value={projectData.projectDescription || ""}
+                                textareaRef={descriptionTextareaRef}
+                                onChangeText={handleDescriptionChange}
+                                onResize={resizeDescriptionPreservingScroll}
+                                onScheduleSave={scheduleDescriptionSave}
+                                placeholder="Enter description"
                             />
                         ) : (
                             <div ref={descriptionPreviewRef} className="description-preview"
@@ -219,10 +272,8 @@ function ProjectEditComponent({ project, renderMobileBackButton,
                     </div>
                     <div className="form-element">
                         <label>Status:</label>
-                        <select
-                            name="archived"
+                        <select name="archived" onChange={handleArchiveToggle}
                             value={projectData.archived ? "true" : "false"}
-                            onChange={handleArchiveToggle}
                         >
                             <option value="false">Active</option>
                             <option value="true">Archived</option>

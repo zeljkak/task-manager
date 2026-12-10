@@ -4,6 +4,7 @@ import TaskCommentsComponent from "./TaskCommentsComponent.jsx";
 import FollowTaskComponent from "./FollowTaskComponent.jsx";
 import DatePickerComponent from "./DatePickerComponent.jsx";
 import URLComponent, { formatLinksWithNewLines } from "./URLComponent.jsx";
+import DescriptionEditComponent from "./DescriptionEditComponent.jsx";
 import AttachmentIcon from "./icons/AttachmentIcon.jsx";
 import { ATTACHMENT_ACCEPT, uploadAttachments, removeAttachment } from "../utils/attachmentActions.js";
 import { useScrollErrorIntoView } from "../utils/scrollHelpers.js";
@@ -22,6 +23,7 @@ function TaskEditComponent({ task, renderMobileBackButton, iconSize, user,
     const titleErrorRef = useRef(null);
     const relationErrorRef = useRef(null);
     const attachmentErrorRef = useRef(null);
+    const isEditingDescriptionRef = useRef(false);
 
     const [taskData, setTaskData] = useState({
         title: task?.title || "",
@@ -44,7 +46,7 @@ function TaskEditComponent({ task, renderMobileBackButton, iconSize, user,
         descriptionTextareaRef,
         descriptionPreviewRef,
         handleDescriptionPreviewClick,
-        resizeDescription,
+        resizeDescriptionPreservingScroll,
     } = useEditableDescription(taskData.description);
 
     useScrollErrorIntoView(titleError, titleErrorRef);
@@ -52,16 +54,22 @@ function TaskEditComponent({ task, renderMobileBackButton, iconSize, user,
     useScrollErrorIntoView(attachmentError, attachmentErrorRef);
 
     useEffect(() => {
-        setTaskData({
+        isEditingDescriptionRef.current = isEditingDescription;
+    }, [isEditingDescription]);
+
+    useEffect(() => {
+        setTaskData((prev) => ({
             title: task?.title || "",
-            description: task?.description || "",
+            description: isEditingDescriptionRef.current
+                ? prev.description
+                : (task?.description || ""),
             assignedToId: task?.assignedTo?.id || "",
             statusId: task?.statusId || "",
             priorityId: task?.priority?.id || null,
             projectId: task?.project?.id || null,
             estimatedHours: task?.estimatedHours || null,
             dueDate: task?.dueDate || "",
-        });
+        }));
         setNoDueDate(!task?.dueDate);
         lastValidTitleRef.current = task?.title || "";
     }, [task]);
@@ -124,6 +132,46 @@ function TaskEditComponent({ task, renderMobileBackButton, iconSize, user,
         } catch (error) {
             console.error("Failed to update task: ", error);
         }
+    };
+
+    const scheduleDescriptionSave = (formattedDescription) => {
+        if (debounceTimeoutRef.current) {
+            clearTimeout(debounceTimeoutRef.current);
+        }
+        debounceTimeoutRef.current = setTimeout(() => {
+            submitTaskUpdate({
+                ...taskData,
+                description: formattedDescription,
+            });
+        }, 1000);
+    };
+
+    const handleDescriptionChange = (eventOrText) => {
+        const rawValue = typeof eventOrText === "string"
+            ? eventOrText
+            : eventOrText.target.value;
+        const value = rawValue === "" ? null : rawValue;
+        const formattedValue = typeof value === "string"
+            ? formatLinksWithNewLines(value)
+            : value;
+
+        const updatedTaskData = {
+            ...taskData,
+            description: value,
+        };
+
+        setTaskData(updatedTaskData);
+        resizeDescriptionPreservingScroll();
+
+        if (debounceTimeoutRef.current) {
+            clearTimeout(debounceTimeoutRef.current);
+        }
+        debounceTimeoutRef.current = setTimeout(() => {
+            submitTaskUpdate({
+                ...updatedTaskData,
+                description: formattedValue,
+            });
+        }, 1000);
     };
 
     const handleBlur = (e) => {
@@ -206,7 +254,7 @@ function TaskEditComponent({ task, renderMobileBackButton, iconSize, user,
         setTaskData(updatedTaskData);
 
         if (name === "description") {
-            resizeDescription();
+            resizeDescriptionPreservingScroll();
         }
 
         if (name === "title" || name === "description") {
@@ -255,12 +303,17 @@ function TaskEditComponent({ task, renderMobileBackButton, iconSize, user,
                 <div className="form-input">
                     <div className="form-element">
                         {isEditingDescription ? (
-                            <textarea ref={descriptionTextareaRef} name="description"
-                                 placeholder="Enter description"
-                                value={taskData.description} onChange={handleChange} onBlur={handleBlur}
+                            <DescriptionEditComponent onBlur={handleBlur}
+                                name="description" size={iconSize}
+                                value={taskData.description || ""}
+                                textareaRef={descriptionTextareaRef}
+                                onChangeText={handleDescriptionChange}
+                                onResize={resizeDescriptionPreservingScroll}
+                                onScheduleSave={scheduleDescriptionSave}
+                                placeholder="Enter description"
                             />
                         ) : (
-                            <div ref={descriptionPreviewRef} className=" description-preview"
+                            <div ref={descriptionPreviewRef} className="description-preview"
                                 onClick={handleDescriptionPreviewClick}
                             >
                                 <URLComponent text={taskData.description} placeholder={"Enter description"} />

@@ -2,13 +2,14 @@ from flask import Blueprint, request, jsonify, current_app
 from flask_jwt_extended import (
     get_jwt, set_access_cookies, jwt_required, get_jwt_identity,
     unset_jwt_cookies, set_refresh_cookies, create_access_token,
-    create_refresh_token, decode_token, verify_jwt_in_request, get_csrf_token
+    create_refresh_token, decode_token, get_csrf_token
 )
 from flasgger import swag_from
 from datetime import timedelta
 import os, logging
 
 from backend.app.extensions.token_blocklist import add_jti_to_blocklist
+from backend.app.models.revoked_token_model import GRACE_PERIOD_SECONDS
 from backend.app.repositories.user_repository import UserRepository
 from backend.app.services.user_service import UserService
 from backend.app.services.auth_service import AuthService
@@ -158,20 +159,7 @@ def refresh():
         unset_jwt_cookies(response)
         return response, 401
 
-    # refresh token rotation: revoke current refresh token's JTI
-    if jti and exp is not None:
-        added = add_jti_to_blocklist(str(jti), float(exp))
-        if not added:
-            # JTI was already revoked / rotated (potential replay attempt)
-            logger.warning(f"Replay attempt detected for JTI {jti} by user {current_user_id}")
-            response = jsonify({
-                "error": "token_revoked",
-                "message": "Token has been revoked or already used."
-            })
-            unset_jwt_cookies(response)
-            return response, 401
-
-    # issue fresh 15-minute access token with live role from DB
+    # issue fresh 15-minute access token and rotated refresh token first
     new_access_token = create_access_token(
         identity=str(user.id),
         additional_claims={"role": user.role.role_name, "token_version": user.token_version}
@@ -190,6 +178,18 @@ def refresh():
 
     set_access_cookies(response, new_access_token)
     set_refresh_cookies(response, new_refresh_token)
+
+    # allow a 30-second grace window for stalled/interrupted refresh recovery
+    if jti and exp is not None:
+        allowed = add_jti_to_blocklist(str(jti), float(exp), grace_seconds=GRACE_PERIOD_SECONDS)
+        if not allowed:
+            logger.warning(f"Expired grace window / replay attempt for JTI {jti} by user {current_user_id}")
+            response = jsonify({
+                "error": "token_revoked",
+                "message": "Token has been revoked or already used."
+            })
+            unset_jwt_cookies(response)
+            return response, 401
 
     return response, 200
 
@@ -238,18 +238,6 @@ def logout():
 
         except Exception as e:
             logger.debug(f"Failed to decode refresh token on logout: {e}")
-
-    # if user is identified, invalidate all sessions
-    if user_id:
-        try:
-            user = UserRepository.get_by_id_including_deleted(user_id)
-
-            if user:
-                UserService.invalidate_all_user_sessions(user)
-                UserRepository.update(user)
-
-        except Exception as e:
-            logger.exception(f"Failed to invalidate user session during logout: {e}")
 
     response = jsonify({
         "message": "Logout successful"

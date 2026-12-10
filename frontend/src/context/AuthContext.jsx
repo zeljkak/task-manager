@@ -9,6 +9,8 @@ export const AuthContext = createContext(null);
 // proactive refresh under the 15-minute access-token expiration time
 const REFRESH_INTERVAL_MS = 7 * 60 * 1000;
 const VISIBILITY_REFRESH_AFTER_MS = 5 * 60 * 1000;
+const MIN_REFRESH_GAP_MS = 10 * 1000;
+const WAKE_SETTLE_DELAY_MS = 500;
 
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(null);
@@ -21,7 +23,7 @@ export function AuthProvider({ children }) {
       const forcedLogout = params.get("forcedLogout") === "true";
 
       if (forcedLogout) {
-        window.history.replaceState({},"", window.location.pathname);
+        window.history.replaceState({}, "", window.location.pathname);
       }
 
       try {
@@ -75,13 +77,19 @@ export function AuthProvider({ children }) {
     if (!user) return;
 
     let lastRefreshTime = Date.now();
+    let lastAttemptTime = 0;
     let cancelled = false;
-
     let isRefreshing = false;
+    let settleTimer = null;
 
     const triggerRefresh = async (reason) => {
-      if (isRefreshing) return;
+      const now = Date.now();
+      if (cancelled || isRefreshing || now - lastAttemptTime < MIN_REFRESH_GAP_MS) {
+        return;
+      }
+
       isRefreshing = true;
+      lastAttemptTime = now;
 
       try {
         await refreshSession({ reason });
@@ -97,35 +105,61 @@ export function AuthProvider({ children }) {
       }
     };
 
+    const scheduleRefreshIfStale = (reason, delayMs = 0) => {
+      if (cancelled || document.visibilityState !== "visible") return;
+      if (Date.now() - lastRefreshTime < VISIBILITY_REFRESH_AFTER_MS) return;
+
+      if (settleTimer) {
+        clearTimeout(settleTimer);
+      }
+
+      settleTimer = setTimeout(() => {
+        settleTimer = null;
+        if (!cancelled && document.visibilityState === "visible") {
+          triggerRefresh(reason);
+        }
+      }, delayMs);
+    };
+
     const interval = setInterval(() => {
-      if (document.visibilityState === "visible") {
+      if (document.visibilityState === "visible" && navigator.onLine) {
         triggerRefresh("interval");
       }
     }, REFRESH_INTERVAL_MS);
 
-    const refreshIfStale = (reason) => {
-      if (document.visibilityState !== "visible") return;
-      if (Date.now() - lastRefreshTime >= VISIBILITY_REFRESH_AFTER_MS) {
-        triggerRefresh(reason);
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === "visible") {
+        scheduleRefreshIfStale("visibility", WAKE_SETTLE_DELAY_MS);
       }
     };
 
-    const handleVisibilityChange = () => {
-      refreshIfStale("visibility");
+    const handleWindowFocus = () => {
+      scheduleRefreshIfStale("focus", WAKE_SETTLE_DELAY_MS);
     };
 
-    const handleWindowFocus = () => {
-      refreshIfStale("focus");
+    const handlePageShow = () => {
+      scheduleRefreshIfStale("pageshow", WAKE_SETTLE_DELAY_MS);
+    };
+
+    const handleOnline = () => {
+      scheduleRefreshIfStale("online", WAKE_SETTLE_DELAY_MS);
     };
 
     document.addEventListener("visibilitychange", handleVisibilityChange);
     window.addEventListener("focus", handleWindowFocus);
+    window.addEventListener("pageshow", handlePageShow);
+    window.addEventListener("online", handleOnline);
 
     return () => {
       cancelled = true;
+      if (settleTimer) {
+        clearTimeout(settleTimer);
+      }
       clearInterval(interval);
       document.removeEventListener("visibilitychange", handleVisibilityChange);
       window.removeEventListener("focus", handleWindowFocus);
+      window.removeEventListener("pageshow", handlePageShow);
+      window.removeEventListener("online", handleOnline);
     };
   }, [user]);
 

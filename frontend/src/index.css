@@ -23,7 +23,7 @@
   --border-subtle: rgba(255, 255, 255, 0.15);
   --border-control: #495057;
   --border-modal: #555555;
-  --code-bg: #1f2028;
+  --code-bg: #2b2c36;
   --accent: #c084fc;
   --accent-bg: rgba(192, 132, 252, 0.15);
   --accent-border: rgba(192, 132, 252, 0.5);
@@ -54,7 +54,7 @@
   --border-subtle: rgba(17, 24, 39, 0.15);
   --border-control: #ced4da;
   --border-modal: #adb5bd;
-  --code-bg: #e9ecef;
+  --code-bg: #c8cacc;
   --accent: #7e22ce;
   --accent-bg: rgba(126, 34, 206, 0.12);
   --accent-border: rgba(126, 34, 206, 0.4);
@@ -281,10 +281,6 @@ svg {
   display: block;
   background-color: inherit;
   border: none;
-}
-
-#theme-button > svg {
-  margin: 0 !important;
 }
 
 #password-change-form {
@@ -652,10 +648,12 @@ thead {
   display: block;
 }
 
-.project-description-editable,
-.project-description-readonly,
-.project-description-editable a,
-.project-description-readonly a {
+.project-description {
+  white-space: pre-wrap;
+}
+
+.project-description,
+.project-description a {
   max-width: 100%;
   overflow-wrap: anywhere;
   word-break: break-word;
@@ -673,7 +671,20 @@ thead {
   background-color: transparent;
 }
 
-.create-button > svg, .edit-button > svg {
+.code-selection-btn {
+  justify-self: end;
+  border: 2px solid var(--text-h);
+  border-radius: 5px;
+  background-color: var(--bg) !important;
+  box-shadow: var(--shadow);
+}
+
+.create-button > svg,
+.edit-button > svg,
+.code-selection-btn > svg,
+#theme-button > svg,
+.follow-button > svg,
+.delete-comment-btn > svg {
   margin: 0 !important;
 }
 
@@ -965,11 +976,6 @@ thead {
   padding: 5px;
 }
 
-.follow-button > svg,
-.delete-comment-btn > svg {
-  margin: 0 !important;
-}
-
 #form-message {
   width: 85%;
   justify-self: center;
@@ -1043,12 +1049,20 @@ thead {
   padding: 2px 5px;
 }
 
-.form-element > textarea[name="description"],
-.form-element > textarea[name="projectDescription"] {
+.description-editor-wrapper {
+  position: relative;
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+}
+
+.description-editor-wrapper > textarea[name="description"],
+.description-editor-wrapper > textarea[name="projectDescription"] {
   min-height: 30vh;
   height: auto;
   overflow-y: hidden;
   resize: none;
+  width: inherit;
 }
 
 .comment-text {
@@ -1060,8 +1074,7 @@ thead {
 .description-preview > a,
 .description-text > a,
 .comment-text > a,
-.project-description-editable > a,
-.project-description-readonly > a,
+.project-description > a,
 tr > .shrink > a {
   color: var(--link-color);
   font-weight: 500;
@@ -1188,7 +1201,9 @@ label[for="new-task-no-due-date"] {
 .activity-logs-inline-div > select,
 #relation-input,
 #first-name-input,
-#last-name-input {
+#last-name-input,
+.description-editor-wrapper > textarea[name="description"],
+.description-editor-wrapper > textarea[name="projectDescription"] {
   background-color: var(--card-bg);
   border: 1px solid var(--border-subtle);
   border-radius: 5px !important;

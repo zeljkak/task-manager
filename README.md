@@ -41,14 +41,15 @@ Full-stack task and project management application with role-based access, email
 - **Authentication & accounts** — register, login/logout, email verification, forgot/reset password, soft-delete account and restore via emailed token
 - **JWT in cookies** — short-lived access token (15 min) and long-lived refresh token (30 days) with refresh-token rotation and JTI blocklist
 - **CSRF protection** — double-submit CSRF tokens for state-changing requests and refresh
-- **Role-based access** — `admin` and `user` roles; admin-only project CRUD, archive, deleted-task restore, user role updates, activity logs with filtering (`taskId`, `userId`) and paginated infinite scroll (50 items per page)
-- **Tasks** — create/update/soft-delete, assign, priorities, statuses (backlog → cancelled), due dates, estimated hours, filters, follow/unfollow, related-task links
-- **Kanban board** — drag-and-drop status columns on the home page
-- **Projects** — list/filter, admin create/edit/archive/unarchive, project detail view
+- **Role-based access** — `admin` and `user` roles; admin-only project CRUD, archive, deleted-task restore, user role updates, activity logs with filtering (`taskId`, `userId`) and pagination (`page`, `perPage`)
+- **Tasks** — create/update/soft-delete, assign, priorities, statuses (backlog → cancelled), due dates, estimated hours, filters, follow/unfollow, related-task links, and paginated active/deleted task listings
+- **Kanban board** — drag-and-drop status columns on the home page with highlight/scroll feedback on newly created items
+- **Projects** — paginated list/filter, admin create/edit/archive/unarchive, project detail view
+- **Rich text & links** — clickable URLs and hover link/task previews in descriptions, comments, and activity logs, plus quick inline code formatting on text selection
 - **Comments & attachments** — task comments; file attachments on tasks, projects, and comments (images & common documents, max 10 MB)
 - **Notifications** — real-time notifications via WebSockets for task comments and updates, unread count tracking, and options to mark notifications as read individually or in bulk
-- **Profile & settings** — view/update profile, change password (invalidates other sessions), theme-aware Bootstrap UI
-- **API documentation** — Swagger UI via Flasgger
+- **Profile & settings** — view/update profile and name, upload avatars with `posX`/`posY` positioning, change password (invalidates other sessions), and switch between light and dark themes
+- **API documentation** — Swagger UI via Flasgger with shared schema definitions
 
 ---
 
@@ -83,6 +84,7 @@ Full-stack task and project management application with role-based access, email
 
 ```
 task-manager/
+├── .github/                    # ci.yml runs tests (pytest & Vitest)
 ├── README.md
 ├── docker-compose.yml
 ├── .env.example                # Docker Compose environment template
@@ -102,8 +104,10 @@ task-manager/
 │   │   ├── services/           # Business logic
 │   │   ├── utils/              # File storage, security helpers, parsers
 │   │   └── __init__.py         # Application factory (create_app)
-│   ├── docs/                   # Flasgger YAML specs per endpoint
+│   ├── docs/                   # Flasgger YAML specs per endpoint and definitions.yml
+│   ├── logs/                   # Application logs (if file logging is enabled / gitignored)
 │   ├── templates/              # Email HTML templates
+│   ├── tests/                  # Backend unit tests
 │   ├── uploads/                # Uploaded files (gitignored)
 │   ├── Dockerfile
 │   ├── docker-entrypoint.sh    # Wait for DB → migrate → seed → gunicorn
@@ -117,6 +121,7 @@ task-manager/
 ├── frontend/
 │   ├── public/
 │   ├── src/
+│   │   ├── __tests__/          # Frontend unit tests
 │   │   ├── api/                # Axios client + CSRF store
 │   │   ├── assets/             # Icons and static images
 │   │   ├── components/         # UI components
@@ -125,7 +130,7 @@ task-manager/
 │   │   ├── pages/              # Route pages
 │   │   ├── routes/             # ProtectedRoute, GuestRoute, AdminRoute
 │   │   ├── services/           # API service modules
-│   │   ├── utils/
+│   │   ├── utils/              # Helper functions
 │   │   ├── App.jsx
 │   │   └── main.jsx
 │   ├── Dockerfile              # Multi-stage Vite build + nginx
@@ -133,6 +138,7 @@ task-manager/
 │   ├── .env.example
 │   ├── package.json
 │   └── vite.config.js
+├── screenshots/
 └── migrations/                 # Alembic migration versions (required for Docker)
 ```
 
@@ -331,35 +337,37 @@ Authenticated routes expect JWT cookies. State-changing methods also require the
 
 ### Users — `/users`
 
-| Method | Path | Auth | Description |
-| --- | --- | --- | --- |
-| GET | `/users` | JWT | List users (summary) |
-| GET | `/users/profile` | JWT | Current user profile |
-| POST | `/users/change-password` | JWT + CSRF | Change password; re-issues cookies |
-| POST | `/users/update` | JWT + CSRF | Update profile |
-| DELETE | `/users/delete` | JWT + CSRF | Soft-delete own account |
-| POST | `/users/restore-request` | No | Request account restore email |
-| GET | `/users/restore/<token>` | No | Validate restore token |
-| POST | `/users/restore/<token>` | No | Restore account |
+| Method | Path                     | Auth | Description                        |
+|--------|--------------------------| --- |------------------------------------|
+| GET    | `/users`                 | JWT | List users (summary)               |
+| POST   | `/users/avatar`          | JWT + CSRF | Upload avatar                      |
+| PATCH  | `/users/avatar`          | JWT + CSRF | Update avatar position             |
+| GET    | `/users/profile`         | JWT | Current user profile               |
+| POST   | `/users/change-password` | JWT + CSRF | Change password; re-issues cookies |
+| POST   | `/users/update`          | JWT + CSRF | Update user name                   |
+| DELETE | `/users/delete`          | JWT + CSRF | Soft-delete own account            |
+| POST   | `/users/restore-request` | No | Request account restore email      |
+| GET    | `/users/restore/<token>` | No | Validate restore token             |
+| POST   | `/users/restore/<token>` | No | Restore account                    |
 
 ### Tasks — `/tasks`
 
-| Method | Path                               | Auth | Description                |
-| --- |------------------------------------| --- |----------------------------|
-| GET | `/tasks`                           | JWT | List/filter tasks          |
-| GET | `/tasks/<taskId>`                  | JWT | Get task                   |
-| POST | `/tasks/create_task`               | JWT + CSRF | Create task                |
-| PATCH | `/tasks/<taskId>`                  | JWT + CSRF | Update task                |
-| DELETE | `/tasks/<taskId>`                  | JWT + CSRF | Soft-delete task           |
-| POST | `/tasks/<taskId>/attachments`      | JWT + CSRF | Upload task files          |
-| GET | `/tasks/<taskId>/comments`         | JWT | List comments              |
-| POST | `/tasks/<taskId>/comments`         | JWT + CSRF | Create comment             |
-| POST / DELETE | `/tasks/<taskId>/follow`           | JWT + CSRF | Follow / unfollow          |
-| GET / POST / DELETE | `/tasks/<taskId>/related`          | JWT (+ CSRF for mutations) | Related tasks              |
-| GET | `/tasks/deleted`                   | JWT + **admin** | List soft-deleted tasks    |
-| GET | `/tasks/deleted/<taskId>`          | JWT + **admin** | Get deleted task           |
-| GET | `/tasks/deleted/<taskId>/comments` | JWT + **admin** | Get deleted tasks comments |
-| PATCH | `/tasks/restore/<taskId>`          | JWT + **admin** | Restore deleted task       |
+| Method | Path                               | Auth | Description                                                                          |
+| --- |------------------------------------| --- |--------------------------------------------------------------------------------------|
+| GET | `/tasks`                           | JWT | List/filter tasks (paginated; returns `tasks`, `has_more`, and `has_more_by_status`) |
+| GET | `/tasks/<taskId>`                  | JWT | Get task                                                                             |
+| POST | `/tasks/create_task`               | JWT + CSRF | Create task                                                                          |
+| PATCH | `/tasks/<taskId>`                  | JWT + CSRF | Update task                                                                          |
+| DELETE | `/tasks/<taskId>`                  | JWT + CSRF | Soft-delete task                                                                     |
+| POST | `/tasks/<taskId>/attachments`      | JWT + CSRF | Upload task files                                                                    |
+| GET | `/tasks/<taskId>/comments`         | JWT | List comments                                                                        |
+| POST | `/tasks/<taskId>/comments`         | JWT + CSRF | Create comment                                                                       |
+| POST / DELETE | `/tasks/<taskId>/follow`           | JWT + CSRF | Follow / unfollow                                                                    |
+| GET / POST / DELETE | `/tasks/<taskId>/related`          | JWT (+ CSRF for mutations) | Related tasks                                                                        |
+| GET | `/tasks/deleted`                   | JWT + **admin** | List soft-deleted tasks                                                              |
+| GET | `/tasks/deleted/<taskId>`          | JWT + **admin** | Get deleted task                                                                     |
+| GET | `/tasks/deleted/<taskId>/comments` | JWT + **admin** | Get deleted tasks comments                                                           |
+| PATCH | `/tasks/restore/<taskId>`          | JWT + **admin** | Restore deleted task                                                                 |
 
 Query filters for task lists include: `text`, `assignedToId`, `statusId`, `priorityId`, `projectId`, `hasProject`, `dueBefore`, `dueAfter`, `createdBefore`, `createdAfter`, `overdue`, `hasDueDate`, `followedById`.
 
@@ -367,7 +375,7 @@ Query filters for task lists include: `text`, `assignedToId`, `statusId`, `prior
 
 | Method | Path | Auth | Description |
 | --- | --- | --- | --- |
-| GET | `/projects` | JWT | List/filter projects |
+| GET | `/projects` | JWT | List/filter projects (paginated; returns `projects`, `has_more`, and `has_more_by_status`) |
 | GET | `/projects/list` | JWT | Compact project list |
 | GET | `/projects/<projectId>` | JWT | Get project |
 | POST | `/projects/create_project` | JWT + **admin** | Create project |
@@ -441,8 +449,8 @@ Configured in `backend/config.py` via Flask-JWT-Extended:
 
 ### Session invalidation & refresh rotation
 
-- **Refresh rotation:** each successful `/auth/refresh` blocklists the previous refresh JTI (replay detection)
-- **`token_version`:** bumped on password change / logout; stale access tokens are treated as revoked
+- **Refresh rotation:** each successful `/auth/refresh` blocklists the previous refresh JTI (with a 30-second grace window so a recently rotated token can still be retried if a prior refresh failed in the browser, helping prevent replay issues while handling transient failures)
+- **`token_version`:** bumped on password change; stale access tokens are treated as revoked
 - Soft-deleted users cannot refresh; tokens are cleared
 
 ### Frontend auth client
@@ -476,14 +484,16 @@ Configured in `backend/config.py` via Flask-JWT-Extended:
 
 ## Useful Scripts
 
-| Command | Where | Purpose |
-| --- | --- | --- |
-| `docker compose up --build` | repo root | Run full stack in Docker |
-| `python -m backend.run` | repo root | Start Flask debug server |
+| Command | Where | Purpose                     |
+| --- | --- |-----------------------------|
+| `docker compose up --build` | repo root | Run full stack in Docker    |
+| `python -m backend.run` | repo root | Start Flask debug server    |
 | `python -m backend.seed` | repo root | Seed reference data + admin |
-| `flask db upgrade` | repo root (`FLASK_APP=backend.app:create_app`) | Apply migrations |
-| `npm run dev` | `frontend/` | Vite development server |
-| `npm run build` | `frontend/` | Production frontend build |
+| `python -m pytest` | repo root | Run backend unit tests      |
+| `flask db upgrade` | repo root (`FLASK_APP=backend.app:create_app`) | Apply migrations            |
+| `npm run dev` | `frontend/` | Vite development server     |
+| `npm run build` | `frontend/` | Production frontend build   |
+| `npm test` | `frontend/` | Run frontend unit tests     |
 
 ---
 

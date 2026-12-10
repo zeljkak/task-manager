@@ -45,6 +45,16 @@ responses:
       properties:
         projects:
           $ref: "#/definitions/ProjectResponseSchemaArray"
+        has_more:
+          type: boolean
+          example: true
+          description: Whether additional projects are available on subsequent pages
+        has_more_by_status:
+          type: object
+          example:
+            "active": true
+            "archived": false
+          description: Whether additional projects exist for each status
 
   401:
     description: Unauthorized (missing or invalid session cookie)
