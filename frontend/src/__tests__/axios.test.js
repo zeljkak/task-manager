@@ -354,7 +354,7 @@ describe("axios client and interceptors", () => {
       expect(refreshCount).toBe(1);
     });
 
-    it("rejects queued 401 requests and triggers soft logout once when refresh fails", async () => {
+    it("rejects queued 401 requests without forcing soft logout on generic refresh failure", async () => {
       let refreshCount = 0;
       let rejectRefresh;
 
@@ -382,28 +382,28 @@ describe("axios client and interceptors", () => {
       expect(results[0].status).toBe("rejected");
       expect(results[1].status).toBe("rejected");
       expect(refreshCount).toBe(1);
-      expect(mockClearCsrfTokens).toHaveBeenCalledTimes(1);
-      expect(axiosPostSpy).toHaveBeenCalledTimes(1);
+      expect(mockClearCsrfTokens).not.toHaveBeenCalled();
+      expect(axiosPostSpy).not.toHaveBeenCalled();
     });
 
-    it("triggers soft logout when /auth/refresh fails during 401 recovery", async () => {
+    it("triggers soft logout when /auth/refresh fails with token_revoked during 401 recovery", async () => {
       const dispatchSpy = vi.spyOn(window, "dispatchEvent");
 
       mockAdapter.mockImplementation(async (config) => {
         if (config.url === "/auth/refresh") {
-          throw createHttpError("Refresh expired", 401, {}, config);
+          throw createHttpError("Refresh revoked", 401, { error: "token_revoked" }, config);
         }
         throw createHttpError("Unauthorized", 401, {}, config);
       });
 
       const { default: api } = await loadApiModule();
-      await expect(api.get("/tasks")).rejects.toThrow("Refresh expired");
+      await expect(api.get("/tasks")).rejects.toThrow("Refresh revoked");
 
       expect(mockClearCsrfTokens).toHaveBeenCalledTimes(1);
       expect(axiosPostSpy).toHaveBeenCalledWith(
         expect.stringContaining("/auth/clear-cookies"),
         {},
-        { withCredentials: true }
+        { withCredentials: true, timeout: 5000 }
       );
       expect(localStorage.getItem("app_logout_event")).toBeTruthy();
       expect(window.location.href).toBe("/login?forcedLogout=true");
@@ -526,20 +526,42 @@ describe("axios client and interceptors", () => {
       expect(mockClearCsrfTokens).not.toHaveBeenCalled();
     });
 
-    it.each(["csrf_missing", "csrf_invalid", "token_revoked"])(
-      "soft logs out immediately on error code %s",
+    it.each(["csrf_missing", "csrf_invalid"])(
+      "refreshes and retries on error code %s, and soft logs out if retry still fails",
       async (errorCode) => {
+        let refreshCalls = 0;
+        let taskCalls = 0;
+
         mockAdapter.mockImplementation(async (config) => {
+          if (config.url === "/auth/refresh") {
+            refreshCalls += 1;
+            return { data: {}, status: 200, statusText: "OK", headers: {}, config };
+          }
+          taskCalls += 1;
           throw createHttpError(errorCode, 401, { error: errorCode }, config);
         });
 
         const { default: api } = await loadApiModule();
         await expect(api.get("/tasks")).rejects.toThrow(errorCode);
 
+        expect(refreshCalls).toBe(1);
+        expect(taskCalls).toBe(3);
         expect(mockClearCsrfTokens).toHaveBeenCalledTimes(1);
         expect(localStorage.getItem("app_logout_event")).toBeTruthy();
       }
     );
+
+    it("soft logs out immediately on error code token_revoked", async () => {
+      mockAdapter.mockImplementation(async (config) => {
+        throw createHttpError("token_revoked", 401, { error: "token_revoked" }, config);
+      });
+
+      const { default: api } = await loadApiModule();
+      await expect(api.get("/tasks")).rejects.toThrow("token_revoked");
+
+      expect(mockClearCsrfTokens).toHaveBeenCalledTimes(1);
+      expect(localStorage.getItem("app_logout_event")).toBeTruthy();
+    });
 
     it("completes soft logout even when /auth/clear-cookies fails", async () => {
       axiosPostSpy.mockRejectedValueOnce(new Error("Clear cookies failed"));
@@ -598,7 +620,7 @@ describe("axios client and interceptors", () => {
       expect(mockClearCsrfTokens).toHaveBeenCalledTimes(1);
     });
 
-    it("soft logs out when /auth/refresh fails with token_revoked", async () => {
+    it("soft logs out when refreshSession fails with token_revoked", async () => {
       const dispatchSpy = vi.spyOn(window, "dispatchEvent");
 
       mockAdapter.mockImplementationOnce(async (config) => {
@@ -610,15 +632,15 @@ describe("axios client and interceptors", () => {
         );
       });
 
-      const { default: api } = await loadApiModule();
-      await expect(api.post("/auth/refresh")).rejects.toThrow("Session invalidated");
+      const { refreshSession } = await loadApiModule();
+      await expect(refreshSession()).rejects.toThrow("Session invalidated");
 
       expect(mockAdapter).toHaveBeenCalledTimes(1);
       expect(mockClearCsrfTokens).toHaveBeenCalledTimes(1);
       expect(axiosPostSpy).toHaveBeenCalledWith(
         expect.stringContaining("/auth/clear-cookies"),
         {},
-        { withCredentials: true }
+        { withCredentials: true, timeout: 5000 }
       );
       expect(localStorage.getItem("app_logout_event")).toBeTruthy();
       expect(window.location.href).toBe("/login?forcedLogout=true");
